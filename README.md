@@ -98,7 +98,7 @@ Tests use synthetic data. The CLI runs without Node or Firebase. Keep personal e
 
 ## Hosting the public board
 
-The public board starts a read of the selected year from Firestore while the page is loading. It can display a cached public ranking for up to one minute while refreshing. Only browsers with a previous web publisher’s local identity need the separate owner SDK for withdrawals. Publishing uses anonymous Firebase Authentication. Private records link the owner to a score ID, a yearly profile hash and a name claim. Withdrawal deletes the score and its claims. The authentication identity remains available for reuse. The demo never contacts Firebase.
+The public board starts a read of the current UTC year from Firestore while the page is loading. It can display a cached public ranking for up to one minute while refreshing. Only browsers with a previous web publisher’s local identity need the separate owner SDK for withdrawals. Publishing uses anonymous Firebase Authentication. Private records link the owner to a score ID, a yearly profile hash and a name claim. Withdrawal deletes the score and its claims. The authentication identity remains available for reuse. The demo never contacts Firebase.
 
 Use Node 20+ and an isolated Firebase project with Anonymous Authentication and a default Firestore database. Review [the rules](firebase/firestore.rules) before deploying. Merge them with existing rules if you share a database.
 

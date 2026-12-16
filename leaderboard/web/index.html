@@ -17,33 +17,24 @@
     <div class="context">
       <a id="switch" hidden></a>
       <a id="repo" href="https://github.com/Optiminds-Inc/builder-wrapped-leaderboard" target="_blank" rel="noopener noreferrer">GitHub<span aria-hidden="true">↗</span></a>
+      <button id="rules" type="button" aria-label="How it works" title="How it works" aria-haspopup="dialog" aria-controls="help">?</button>
     </div>
   </header>
   <main>
     <section class="hero" aria-labelledby="leader">
       <div class="hero-text">
-        <div class="caps" id="eyebrow"></div>
+        <div id="sample" hidden>Demo · Sample scores</div>
         <h1 id="leader">AI Coding <em>Leaderboard</em></h1>
         <div id="quick">
           <button class="primary" id="copy-prompt" aria-live="polite">Copy AI prompt to get your rank</button>
-          <p>Paste the prompt into Codex, Claude Code, Antigravity, or any AI coding agent. <button class="link" aria-expanded="false" aria-controls="prompt" id="review">View prompt</button></p>
+          <p>Paste into Codex, Claude Code, Antigravity, or any coding agent. <button class="link" aria-expanded="false" aria-controls="prompt" id="review">View prompt</button></p>
         </div>
       </div>
       <svg id="seal" viewBox="-270 -184 540 368" aria-hidden="true"></svg>
     </section>
     <pre id="prompt" hidden></pre>
-    <section aria-labelledby="title" id="standings">
-      <div class="toolbar">
-        <div class="board-title">
-          <h2 id="title">Rankings</h2>
-          <select id="year" aria-label="Ranking year"></select>
-        </div>
-        <button id="rules" class="link">How it works</button>
-      </div>
-      <div class="summary">
-        <span id="count"></span>
-        <button type="button" class="link" id="manage" hidden>Remove my entry</button>
-      </div>
+    <section aria-labelledby="leader" id="standings">
+      <button type="button" class="link" id="manage" hidden>Remove my entry</button>
       <div role="status" id="feedback" hidden><span id="failure"></span> <button class="link" id="retry">Try again</button></div>
       <div id="empty" hidden>No entries for this year yet.</div>
       <table id="results" hidden>
@@ -52,7 +43,6 @@
       </table>
     </section>
   </main>
-  <footer><span>Builder Wrapped</span><span id="notice">Only shared entries appear here.</span></footer>
   <dialog id="share" aria-labelledby="card-title">
     <div class="dialog-head"><h2 id="card-title">Share card</h2><button class="close" aria-label="Close">×</button></div>
     <canvas id="card-canvas" aria-label="Builder Wrapped score card"></canvas>
@@ -76,7 +66,7 @@
     <h3>Get your rank</h3>
     <p>Paste the prompt into your coding agent. It runs Builder Wrapped on your device and compares your scan with public scores. Your total stays local until you agree to share.</p>
     <h3>What counts</h3>
-    <p>Personal coding tokens for the selected UTC year. Count input, including cached input, and output once each. Skip estimates, missing usage, overlapping exports and team totals. Ties share a rank.</p>
+    <p>Personal coding tokens for the current UTC year. Count input, including cached input, and output once each. Skip estimates, missing usage, overlapping exports and team totals. Ties share a rank.</p>
     <p>Coverage depends on the available records. Scores are self-reported. <a id="readme" target="_blank" rel="noopener noreferrer">Supported tools and rules ↗</a></p>
     <h3>Choose what to share</h3>
     <p>Your agent will ask about a photo and X or TikTok handles. Skip any of them. A public entry shows a name or random alias, token count and cutoff date. Only named entries can display an approved photo or handles. A distinctive total may identify you.</p>

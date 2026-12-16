@@ -5,11 +5,9 @@ const offline = location.protocol === "file:";
 const demo = offline || new URLSearchParams(location.search).has("demo");
 const hosted = document.documentElement.hasAttribute("data-hosted");
 const publicBoard = hosted && !demo;
-const current = new Date().getUTCFullYear();
+const year = new Date().getUTCFullYear();
 const fmt = n => n.toLocaleString("en-US");
-let year = current;
 let rows = [];
-const cutoff = () => year === current ? new Date().toISOString().slice(0, 10) : year + "-12-31";
 const cta = "Copy AI prompt to get your rank";
 const aiPrompt = () => `Get my ${year} AI coding rank and make my Builder Wrapped card. Use the open-source CLI from ${$("repo").href} locally with Git and Python 3.10+. Review the code first.
 
@@ -44,13 +42,11 @@ function demoBoard() {
       ["Jo Park", 382710244], ["Nadia", 382710244], ["nico", 97239800],
       ["Arden", 56080242], ["Lin", 8100469], ["Milo", 3216190]
     ];
-  const offset = current - year;
-  return entries.map((item, i) => {
-      const name = entries[(i + offset) % entries.length][0];
-      const tokens = Math.round(item[1] / (1 + offset));
-      const rank = 1 + entries.filter(([, count]) => count > item[1]).length;
-      return { name, through: cutoff(), tokens, rank, anonymous: name.startsWith("Anon-"), mine: false };
-  });
+  const through = new Date().toISOString().slice(0, 10);
+  return entries.map(([name, tokens]) => ({
+    name, through, tokens, rank: 1 + entries.filter(([, count]) => count > tokens).length,
+    anonymous: name.startsWith("Anon-"), mine: false
+  }));
 }
 
 async function board(method = "GET", body) {
@@ -112,7 +108,6 @@ function emblem(name) {
 function draw() {
   const top = rows[0];
   $("manage").hidden = !mine();
-  $("count").textContent = rows.length + (rows.length === 1 ? " builder" : " builders");
   $("empty").hidden = !!rows.length;
   $("results").hidden = !rows.length;
   const tbody = $("results").tBodies[0];
@@ -165,8 +160,16 @@ function draw() {
     amount.append(stamp);
     const action = element("td", null, "export");
     const card = element("button", "↗", "card-button");
-    card.setAttribute("aria-label", "Share card for " + row.name);
-    card.onclick = () => showShare(row);
+    card.setAttribute("aria-label", "View " + row.name + "’s public card");
+    card.setAttribute("aria-haspopup", "dialog");
+    card.setAttribute("aria-controls", "share");
+    // Keep the native button as the keyboard target and the table semantics intact.
+    tr.onclick = event => {
+      if (event.defaultPrevented || event.target.closest("a")) return;
+      if (!card.contains(event.target) && window.getSelection()?.isCollapsed === false) return;
+      card.focus({ preventScroll: true });
+      showShare(row);
+    };
     action.append(card);
     tr.append(element("td", row.rank), person, scale, amount, action);
     batch.append(tr);
@@ -188,9 +191,7 @@ async function identifyOwner(active) {
   }
 }
 
-async function loadYear() {
-  year = Number($("year").value);
-  $("year").disabled = true;
+async function loadBoard() {
   $("feedback").hidden = true;
   const cached = publicBoard && window.WrappedCloud?.cached?.(year);
   rows = cached || [];
@@ -200,28 +201,23 @@ async function loadYear() {
     $("results").tBodies[0].replaceChildren();
     $("results").hidden = false;
     $("empty").hidden = $("manage").hidden = true;
-    $("count").textContent = "";
   }
   $("results").setAttribute("aria-busy", "true");
-  $("eyebrow").textContent = year + (demo ? "   /   Sample scores" : "   /   Personal tokens");
-  $("prompt").textContent = aiPrompt();
-  $("copy-prompt").textContent = cta;
   try {
     rows = await board();
-    if (!cached || JSON.stringify(rows) !== JSON.stringify(cached)) draw();
+    if (!cached || JSON.stringify(rows) !== JSON.stringify(cached)) {
+      if ($("share").open) $("share").close();
+      draw();
+    }
     identifyOwner(rows);
   } catch (error) {
-    if (!cached) {
-      $("results").hidden = true;
-      $("count").textContent = "Unavailable";
-    }
+    if (!cached) $("results").hidden = true;
     $("failure").textContent = publicBoard
       ? (cached ? "Showing saved results. " : "") + error.message
       : "Couldn’t load the local board.";
     $("feedback").hidden = false;
   } finally {
     $("results").removeAttribute("aria-busy");
-    $("year").disabled = false;
   }
 }
 
@@ -257,15 +253,21 @@ async function showShare(row) {
   const canvas = $("card-canvas");
   canvas.width = 1200;
   canvas.height = 1160;
+  // Never pass a local report, detailed timeline, or ownership metadata to public cards.
+  const { name, anonymous, rank, through, tokens } = row;
+  const score = { year, demo, name, anonymous, rank, through, tokens };
+  if (!anonymous) Object.assign(score, { avatar: row.avatar, x: row.x, tiktok: row.tiktok });
+  $("card-title").textContent = "#" + rank + " · " + name;
+  canvas.setAttribute("aria-label", name + ", " + fmt(tokens) + " tokens through " + through + " UTC");
   $("download").disabled = true;
   $("share").showModal();
-  const image = await WrappedCard.photo(row);
+  const image = await WrappedCard.photo(score);
   if (ticket !== preview || !$("share").open) return;
-  WrappedCard.paint(canvas, { ...row, year, demo }, "month", image);
+  WrappedCard.paint(canvas, score, "month", image);
   $("download").disabled = false;
 }
 $("download").onclick = () => WrappedCard.download($("card-canvas"), year);
-$("retry").onclick = loadYear;
+$("retry").onclick = loadBoard;
 function reveal(open) {
   $("prompt").hidden = !open;
   $("review").setAttribute("aria-expanded", String(open));
@@ -300,10 +302,10 @@ $("readme").href = $("repo").href + "#readme";
 $("seal").innerHTML = engraving();
 if (!offline) {
   $("switch").hidden = false;
-  $("switch").textContent = demo ? "Back to rankings" : "Try demo";
+  $("switch").textContent = demo ? "Live board" : "Try demo";
   $("switch").href = location.pathname + (demo ? "" : "?demo");
 }
-$("notice").textContent = demo ? "Fictional entries" : "Self-reported · Opt-in only · UTC";
-for (let y = current; y >= 2020; y--) $("year").add(new Option(y, y));
-$("year").onchange = loadYear;
-loadYear();
+$("sample").hidden = !demo;
+$("results").setAttribute("aria-label", (demo ? "Sample" : year) + " AI coding rankings");
+$("prompt").textContent = aiPrompt();
+loadBoard();
