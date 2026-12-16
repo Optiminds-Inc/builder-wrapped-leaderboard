@@ -66,62 +66,43 @@
     } catch { return null; }
   }
 
-  function drawQR(c, x, y) {
-    // Keep four clear modules on every side, including the matrix padding.
-    const unit = 6, size = (qr.length + 4) * unit;
-    const ink = "#070f0a";
-    const midX = x+size/2, midY = y+size/2;
+  // Paint only the light modules. The gaps and the four-module quiet zone
+  // inherit the dark card underneath or stay transparent on a PNG canvas.
+  function drawQR(c, x, y, unit = 6) {
+    const side = qr.length + 4;
+    const end = qr.length - 9;
+    const finders = [[2, 2], [end, 2], [2, end]];
     c.save();
-    const aura = c.createRadialGradient(midX,midY,26,midX,midY,179);
-    aura.addColorStop(0, "#c1ff6b57");
-    aura.addColorStop(.51, "#c1ff6b26");
-    aura.addColorStop(1, "#b0fe7400");
-    c.fillStyle = aura;
-    c.fillRect(midX-180,midY-180,360,360);
-    c.strokeStyle="#d2fa915c";
-    c.lineWidth=1.4;
-    for (const theta of [-.76,.76]) {
-      c.beginPath();
-      c.ellipse(midX,midY,150,78,theta,0,Math.PI*2);
-      c.stroke();
-    }
-    // Translucent lime on charcoal keeps the QR in normal scanner polarity.
-    const glow = c.createLinearGradient(x,y,x+size,y+size);
-    glow.addColorStop(0,"#c1ff81a8");
-    glow.addColorStop(.52,"#dbff9cc9");
-    glow.addColorStop(1,"#adff7888");
-    c.beginPath();
-    c.roundRect(x,y,size,size,36);
-    c.fillStyle=glow;
-    c.fill();
-    c.strokeStyle="#dcffb2a6";
-    c.stroke();
-    const finders = [[2,2],[20,2],[2,20]];
-    const point = (v,base) => base + (v+2)*unit;
-    c.fillStyle=ink;
-    c.strokeStyle=ink;
-    c.lineJoin="round";
-    c.lineCap="round";
+    c.translate(x, y);
+    c.scale(unit, unit);
+    const ink = c.createLinearGradient(4, 4, side - 4, side - 4);
+    ink.addColorStop(0, "#e5ffae");
+    ink.addColorStop(.48, lime);
+    ink.addColorStop(1, "#a1f7b7");
+    c.fillStyle = c.strokeStyle = ink;
+    c.lineCap = c.lineJoin = "round";
+    c.lineWidth = .94;
+
+    // Join neighboring modules into short, soft-ended strokes.
     qr.forEach((row, j) => [...row].forEach((bit, i) => {
-      if (bit !== "1" || finders.some(([a,b]) => i>=a && i<a+7 && j>=b && j<b+7)) return;
-      const px = point(i+.5,x), py = point(j+.5,y);
+      if (bit !== "1" || finders.some(([a, b]) => i >= a && i < a + 7 && j >= b && j < b + 7)) return;
+      const px = i + 2.5, py = j + 2.5;
       c.beginPath();
-      c.arc(px,py,unit*.497,0,Math.PI*2);
+      c.arc(px, py, .49, 0, Math.PI * 2);
       c.fill();
-      c.lineWidth=unit*.975;
       c.beginPath();
-      if (row[i+1]==="1") { c.moveTo(px,py); c.lineTo(px+unit,py); }
-      if (qr[j+1]?.[i]==="1") { c.moveTo(px,py); c.lineTo(px,py+unit); }
+      if (row[i + 1] === "1") { c.moveTo(px, py); c.lineTo(px + 1, py); }
+      if (qr[j + 1]?.[i] === "1") { c.moveTo(px, py); c.lineTo(px, py + 1); }
       c.stroke();
     }));
-    for (const [i,j] of finders) {
-      const a = point(i,x), b = point(j,y);
-      c.lineWidth=unit;
+
+    c.lineWidth = 1;
+    for (const [i, j] of finders) {
       c.beginPath();
-      c.roundRect(a+unit/2,b+unit/2,6*unit,6*unit,.01);
+      c.roundRect(i + 2.5, j + 2.5, 6, 6, .4);
       c.stroke();
       c.beginPath();
-      c.arc(a+3.5*unit,b+3.5*unit,1.52*unit,0,Math.PI*2);
+      c.arc(i + 5.5, j + 5.5, 1.52, 0, Math.PI * 2);
       c.fill();
     }
     c.restore();
@@ -312,7 +293,7 @@
     // Keep the raster aligned at common social preview widths.
     drawQR(c, right - (detail ? 218 : 214), h-230);
     star(right-238,h-201,11,lime);
-    star(right+3,h-77,8,paper);
+    star(right+3,h-77,8,lime);
   }
   function download(canvas,year) {
     const a=document.createElement("a");
@@ -320,5 +301,5 @@
     a.download="builder-wrapped-"+year+".png";
     a.click();
   }
-  globalThis.WrappedCard = Object.freeze({paint,download,timeline,board,number,compact,socials,avatarURL,photo});
+  globalThis.WrappedCard = Object.freeze({paint,drawQR,download,timeline,board,number,compact,socials,avatarURL,photo});
 })();
