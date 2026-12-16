@@ -94,9 +94,46 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
 .export { width: 8%; text-align: right }
 .card-button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid #55564b; font-size: 21px; font-weight: 400 }
 .card-button:hover { background: var(--ink); color: var(--dark) }
-#share { width: min(480px,94vw) }
-#card-canvas { display: block; width: 100%; max-height: 56dvh; object-fit: contain; border-radius: 9px }
-.card-controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: space-between; font-size: 14px; margin-top: 16px }
+#share {
+  width: min(568px, 96vw, max(340px, calc(98dvh - 170px)));
+  max-width: 96vw; max-height: 96dvh; overflow: auto; overscroll-behavior: contain;
+  padding: 10px clamp(12px, 3.6vw, 20px) 18px; border-radius: 22px;
+  border-color: #3b3c36; background: #161715;
+}
+#share .dialog-head { margin: 0 0 10px 3px }
+#share .close { width: 40px; height: 40px; flex: none; margin-right: -7px; padding: 0 0 3px }
+#share .close:hover { color: var(--ink) }
+#card-canvas { display: block; width: 100%; height: auto; border-radius: 12px }
+#share.details { width: min(568px, 96vw, max(306px, calc((96dvh - 104px) * .779))) }
+.card-frame { position: relative; margin-bottom: 16px }
+#share.details #card-canvas { touch-action: pan-y pinch-zoom }
+#card-nav button {
+  position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 60px;
+  display: flex; align-items: center; color: rgba(244,242,232,.54);
+  transition: color .15s ease; border-radius: 8px;
+}
+#card-nav button:is(:hover, :focus-visible, :active) { color: var(--ink) }
+#card-prev { left: calc(-1 * clamp(12px, 3.6vw, 20px)); justify-content: flex-start }
+#card-next { right: calc(-1 * clamp(12px, 3.6vw, 20px)); justify-content: flex-end }
+#card-nav svg {
+  width: clamp(18px, 5vw, 24px); fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+}
+#card-position { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.card-controls { display: flex; align-items: center; gap: clamp(6px, 2vw, 12px) }
+.card-controls button {
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  background: #262724; color: var(--ink);
+}
+.card-controls svg { width: 21px; height: 21px; pointer-events: none }
+.card-controls button:enabled:hover { background: #40413c }
+#download { background: #d2fa91; color: var(--dark) }
+#download:enabled:hover { background: #e3ffb0 }
+#share-x { margin-left: auto }
+#share-x svg { width: 18px; height: 18px }
+#share-options { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: center; margin-top: 10px; font-size: 13px }
+#share-options button { min-height: 38px }
+#share-status { text-align: center; text-wrap: pretty; overflow-wrap: anywhere; font-size: 13px; color: var(--ink); margin: 12px 0 0 }
 #quick p { max-width: 520px; line-height: 1.55; color: var(--sub); font-size: 14px; text-wrap: pretty }
 #review { white-space: nowrap; color: var(--ink); margin-left: 4px }
 #prompt { margin: 24px 0 0; font-family: inherit; line-height: 1.6 }
@@ -162,5 +199,4 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   .builder img { width: 26px; height: 26px }
   td:nth-last-child(2) { font-size: 12px }
   .export { width: 16% }
-  .card-controls { font-size: 12px; gap: 9px }
 }

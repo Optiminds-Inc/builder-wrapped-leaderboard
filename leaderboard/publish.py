@@ -14,6 +14,7 @@ from urllib.parse import quote, urlencode
 from .personal import FORMAT, today, validate
 from .profile import profile_fields
 from .remote import DOCUMENTS, sync, valid_name
+from .shared import read_card
 
 SITE = "rook.build"
 AUTH = "identitytoolkit.googleapis.com"
@@ -147,12 +148,18 @@ def read_report(path, home):
 
 def run(args, home):
     profile = {}
+    details = None
+    card = getattr(args, "share_details", None)
+    if card is not None and not (args.publish and args.name):
+        raise ValueError("Only a named public entry can share usage details.")
     if args.publish is not None:
         if args.name is not None and not valid_name(args.name):
             raise ValueError("Choose a nickname of 1–32 letters, digits, spaces, dots, underscores or hyphens. Anon- is reserved.")
         report = read_report(args.publish, home)
         year = report["year"]
         profile = profile_fields(args)
+        if card is not None:
+            details = read_card(card, report)
         print(f"Public on {URL}  {args.name or 'Random alias'} · {report['tokens']:,} tokens through {report['through']} UTC")
         extras = []
         if "avatar" in profile:
@@ -161,7 +168,13 @@ def run(args, home):
             if key in profile:
                 extras.append(f"{label} @{profile[key]}")
         print("Public profile · " + (" · ".join(extras) or "No avatar or social handles"))
-        print("Publishing replaces any earlier profile. Omitted fields will be removed.")
+        if details is not None:
+            print(f"Public details · Exact daily UTC token counts for {len(details['days'])} active days.")
+            for key in ("tools", "models"):
+                print("Public " + key + " · " + " · ".join(f"{label} {n:,}" for label, n in details[key]))
+        else:
+            print("No daily, tool or model breakdown will be shared.")
+        print("Publishing replaces the previous profile and usage details. Omitted fields will be removed.")
         print("A private yearly profile hash prevents duplicate entries. Keep your CLI identity to edit or leave.")
     else:
         year, report = args.withdraw, None
@@ -178,7 +191,7 @@ def run(args, home):
             raise ValueError("Unexpected resource path.")
         return request(DB, "/v1/" + DOCUMENTS + quote(path, safe="/:"), method, data, access)
 
-    result = sync(call, uid, year, report, args.name, profile=profile)
+    result = sync(call, uid, year, report, args.name, profile=profile, details=details)
     if result is None:
         print(f"No public CLI entry remains for {year}.")
     else:

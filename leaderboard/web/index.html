@@ -45,11 +45,52 @@
   </main>
   <dialog id="share" aria-labelledby="card-title">
     <div class="dialog-head"><h2 id="card-title">Share card</h2><button class="close" aria-label="Close">×</button></div>
-    <canvas id="card-canvas" aria-label="Builder Wrapped score card"></canvas>
-    <div class="card-controls">
-      <button type="button" class="primary" id="download">Save PNG ↓</button>
-      <a href="https://rook.build/wrapped/" rel="noreferrer">rook.build/wrapped</a>
+    <div class="card-frame">
+      <canvas id="card-canvas" aria-label="Builder Wrapped score card"></canvas>
+      <div id="card-nav" role="group" aria-label="Change card" hidden>
+        <button type="button" id="card-prev" aria-label="Previous card" aria-controls="card-canvas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+        </button>
+        <button type="button" id="card-next" aria-label="Next card" aria-controls="card-canvas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+        </button>
+        <span id="card-position" role="status"></span>
+      </div>
     </div>
+    <div class="card-controls" role="group" aria-label="Save or share card">
+      <button type="button" id="download" aria-label="Download PNG" title="Download PNG" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+        </svg>
+      </button>
+      <button type="button" id="copy-image" aria-label="Copy image" title="Copy image" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+          <rect x="8" y="8" width="13" height="13" rx="2.5"/>
+          <path d="M15 5v-.5A1.5 1.5 0 0 0 13.5 3H5a2 2 0 0 0-2 2v8.5A1.5 1.5 0 0 0 4.5 15H5"/>
+        </svg>
+      </button>
+      <button type="button" id="share-x" aria-label="Share on X" title="Share on X" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+          <path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.41l-5.81-7.59-6.64 7.59H.45l8.61-9.83L0 1.15h7.59l5.25 6.94zm-1.29 19.5h2.04L6.49 3.24H4.3z"/>
+        </svg>
+      </button>
+      <button type="button" id="share-tiktok" aria-label="Share on TikTok" title="Share on TikTok" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+          <path d="M12.53.02h3.93c.13 1.55.75 3.03 1.83 4.09A6.77 6.77 0 0 0 22.34 6v4a10.5 10.5 0 0 1-5.87-1.89v8.46a7.43 7.43 0 1 1-8.7-7.31c.8-.15 1.49-.16 2.15-.08v4.1a3.42 3.42 0 1 0 2.61 3.33z"/>
+        </svg>
+      </button>
+      <button type="button" id="share-more" aria-label="More sharing options" title="More sharing options" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 15V2m-4.5 4.5L12 2l4.5 4.5M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/>
+        </svg>
+      </button>
+    </div>
+    <div id="share-options" aria-label="Other platforms" role="group" hidden>
+      <button type="button" class="link" id="share-bluesky">Bluesky</button>
+      <button type="button" class="link" id="share-threads">Threads</button>
+      <button type="button" class="link" id="share-linkedin">LinkedIn</button>
+    </div>
+    <p id="share-status" role="status" hidden></p>
   </dialog>
   <dialog id="entry" aria-labelledby="entry-title">
     <div class="dialog-head">
@@ -70,7 +111,7 @@
     <p>Coverage depends on the available records. Scores are self-reported. <a id="readme" target="_blank" rel="noopener noreferrer">Supported tools and rules ↗</a></p>
     <h3>Choose what to share</h3>
     <p>Your agent will ask about a photo and X or TikTok handles. Skip any of them. A public entry shows a name or random alias, token count and cutoff date. Only named entries can display an approved photo or handles. A distinctive total may identify you.</p>
-    <p>Your daily activity, model breakdown and logs stay on your device. Keep your original CLI profile to update or withdraw. Ask your agent to preview changes before confirming.</p>
+    <p>Named entries can also opt in to share exact daily token counts and tool and model totals. These details are public and anyone can save them. Logs stay on your device. Keep your original CLI profile to update or withdraw. Ask your agent to preview changes before confirming.</p>
   </dialog>
 </body>
 </html>

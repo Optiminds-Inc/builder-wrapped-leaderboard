@@ -14,7 +14,6 @@ async function connect() {
 }
 
 export async function owner(year, method = "GET", body) {
-  let committed = false;
   try {
     const { db, auth } = await (ready ||= connect().catch(error => {
       ready = null;
@@ -26,9 +25,8 @@ export async function owner(year, method = "GET", body) {
       return (await getDoc(ref)).data()?.id;
     }
     if (method !== "DELETE") throw new Error("Use the local scanner to join.");
-    return await accessBoard(db, auth.currentUser?.uid, year, method, body, () => { committed = true; });
+    await accessBoard(db, auth.currentUser?.uid, year, method, body, { readBack: false });
   } catch (error) {
-    if (committed) throw new Error("Your change was saved. Reload to see the updated board.");
     if (error.code === "permission-denied") {
       throw new Error("Couldn’t access this entry. Reload in the browser you used to join.");
     }

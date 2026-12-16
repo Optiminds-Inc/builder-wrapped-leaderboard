@@ -28,7 +28,7 @@ async function profileHash(year, report) {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", input)));
 }
 
-export async function accessBoard(db, uid, year, method, body, onSaved = () => {}) {
+export async function accessBoard(db, uid, year, method, body, { readBack = true } = {}) {
   if (!Number.isInteger(year) || year < 2020 || year > new Date().getUTCFullYear()) {
     throw new Error("Choose a valid year.");
   }
@@ -89,7 +89,7 @@ export async function accessBoard(db, uid, year, method, body, onSaved = () => {
       throw new Error("Unsupported action.");
     }
     await batch.commit();
-    onSaved();
+    if (!readBack) return;
   }
 
   const snapshot = await getDocs(collection(base, "scores"));
