@@ -34,40 +34,28 @@ header { padding: 24px 0; border-bottom: 1px solid #4d4e48 }
 #source, .caps, th, .you, footer { font: 12px/1.3 var(--mono); letter-spacing: 1.25px; text-transform: uppercase }
 #source:before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 9px 1px 0; background: var(--ink); border-radius: 50% }
 body.demo #source:before { background: #edbc6a }
-.hero { display: flex; align-items: center; min-height: 325px; position: relative; border-bottom: 1px solid #4d4e48; isolation: isolate }
-.hero-text { width: 60%; padding: 50px 0 58px }
+.hero { display: flex; align-items: center; min-height: 282px; position: relative; border-bottom: 1px solid #4d4e48; isolation: isolate }
+.hero-text { width: 59%; padding: 34px 0 37px }
 #seal { width: 48%; max-height: 335px; position: absolute; right: -1.8%; pointer-events: none; z-index: -1 }
 .caps { color: var(--sub); letter-spacing: 2px }
 .caps:before { content: '✦'; font-size: 17px; vertical-align: -1px; margin-right: 10px; color: var(--ink) }
-h1 { font: italic 400 clamp(78px,8.8vw,120px)/1 var(--serif); margin: 14px 0 16px -.025em; letter-spacing: -.06em; overflow-wrap: anywhere }
-h1.long { font-size: clamp(48px,5vw,72px) }
-h1.intro { font-size: clamp(58px, 7.2vw, 96px); max-width: 7.2em; line-height: .95; text-wrap: balance }
-h1.intro + #score { max-width: 27em; line-height: 1.5; text-wrap: pretty }
-#score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; font-size: 17px; color: var(--sub) }
-#score strong { font: 400 clamp(24px,3vw,36px)/1.1 var(--serif); font-variant-numeric: lining-nums; letter-spacing: -.025em; color: var(--ink) }
+h1 { font: 400 clamp(56px,7.5vw,98px)/.92 var(--serif); margin: 14px 0 26px -.025em; letter-spacing: -.065em }
+h1 em { display: block; font-weight: 400 }
 #standings { padding-top: 33px }
 .board-title { gap: 18px }
 h2 { font-size: 32px; font-weight: 500; letter-spacing: -1.4px; line-height: 1.12 }
 select { border: 1px solid #464740; padding: 6px 9px; border-radius: 7px; background: var(--dark); font: 14px var(--mono) }
 .primary { border-radius: 50px; padding: 13px 22px; background: var(--ink); color: var(--dark); font-weight: 600; font-size: 15px; letter-spacing: -.25px }
 .primary:enabled:hover { background: white }
-#open:after { content: '↗'; margin-left: 14px; font-size: 16px }
 .summary { font-size: 14px; gap: 10px; color: var(--sub); margin: 6px 0 24px; flex-wrap: wrap }
-.summary span:after { content: '·'; margin-left: 10px }
 aside, #feedback, #empty { border: 1px solid var(--line); padding: 16px; font-size: 15px; margin-bottom: 20px }
 #feedback { border-color: #af836e; color: #ffcfb4 }
 #empty { padding: 36px 16px; color: var(--sub); text-align: center; border-inline: 0 }
 html[data-hosted] #empty { text-align: left; padding: 18px 0; margin-bottom: 0; border-bottom: none }
-#quick { border-bottom: 1px solid #4d4e48; padding-block: 25px 23px }
-.quick-head { display: flex; align-items: center; justify-content: space-between; gap: 24px }
-#quick-title { font-size: 24px; letter-spacing: -.8px }
-#quick p { font-size: 15px; color: var(--sub); margin-top: 9px; max-width: 68ch; line-height: 1.5; text-wrap: pretty }
-#quick a, #quick strong { color: var(--ink); font-weight: 500 }
-#copy-prompt { flex-shrink: 0; min-width: 174px }
+#quick { display: flex; gap: 24px; align-items: center; flex-wrap: wrap }
+#copy-prompt { min-width: 182px; background: #d2fa91; padding: 15px 22px; font-size: 16px }
 #copy-prompt::before { content: "✦"; margin-right: 9px }
-#quick:not([hidden]) + #standings #open { color: var(--ink); background: none; box-shadow: inset 0 0 0 1px #5c5d55 }
-#quick:not([hidden]) + #standings #open:enabled:hover { background: #22231f }
-.quick-options { display: flex; gap: 24px; margin-top: 14px; font-size: 14px }
+.quick-options { display: flex; gap: 22px; font-size: 14px }
 .quick-options button::after { content: "+"; display: inline-block; margin-left: 7px; font: 14px var(--mono); color: var(--sub) }
 .quick-options button[aria-expanded=true]::after { content: "−" }
 #manual { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: auto 1fr; gap: 10px 4%; margin-top: 22px }
@@ -82,9 +70,9 @@ table { width: 100%; border-collapse: collapse; table-layout: fixed }
 th, td { padding: 16px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400 }
 th { padding: 0 0 12px; font-size: 11px; color: var(--sub) }
 th:first-child { width: 10% }
-th:last-child, td:last-child { width: 24%; text-align: right }
+th:nth-last-child(2), td:nth-last-child(2) { width: 24%; text-align: right }
 .scale { width: 28% }
-td:first-child, td:last-child { font: 15px var(--mono); letter-spacing: -.5px; font-variant-numeric: tabular-nums }
+td:first-child, td:nth-last-child(2) { font: 15px var(--mono); letter-spacing: -.5px; font-variant-numeric: tabular-nums }
 td:first-child { color: var(--sub); padding-left: 6px }
 tr.winner td { color: var(--ink); font-weight: 650 }
 tr.mine { background: #191a17 }
@@ -141,39 +129,28 @@ fieldset, legend { border: 0; padding: 0; margin: 0; min-width: 0 }
   #repo { padding-left: 10px; gap: 3px }
   #switch[hidden] + #repo { grid-column: 1 / -1; border: none }
   .hero { min-height: 221px }
-  .hero-text { width: 77%; padding: 36px 0 }
-  #seal { width: 55%; right: -4%; opacity: .72; mask-image: linear-gradient(to right,transparent 5%, #000 64%) }
-  h1 { font-size: clamp(42px,10.8vw,75px); margin: 18px 0 }
-  h1.long { font-size: clamp(30px,6.4vw,46px) }
-  h1.intro { font-size: clamp(42px, 10vw, 66px); max-width: 5.1em }
-  h1.intro + #score { max-width: 88% }
-  .hero:has(.intro) #seal { width: 51%; right: -3%; mask-image: linear-gradient(to right,transparent 5%, #000 57%) }
+  .hero-text { width: 100%; padding: 26px 0 28px }
+  #seal { width: 53%; right: -3%; top: 9%; opacity: .85; mask-image: linear-gradient(to right,transparent 5%, #000 64%) }
+  h1 { font-size: clamp(41px,11vw,74px); margin: 11px 0 19px }
   .caps { font-size: 10px; letter-spacing: 1px }
-  #score { font-size: 14px; gap: 6px }
-  #score strong { font-size: clamp(19px,5vw,30px) }
   #standings { padding-top: 23px }
   .toolbar, .board-title { gap: 8px }
   h2 { font-size: 23px; letter-spacing: -1px }
   select { font-size: 12px; padding: 4px 3px }
   .primary { padding: 11px 14px; font-size: 13px }
-  #open:after { margin-left: 6px; font-size: 13px }
   .summary { font-size: 12px; margin: 10px 0 23px; gap: 6px }
-  .summary span:after { margin-left: 6px }
   th:first-child { width: 13% }
-  th:last-child, td:last-child { width: 38% }
+  th:nth-last-child(2), td:nth-last-child(2) { width: 38% }
   th { font-size: 10px }
   td { padding: 14px 0 }
-  td:first-child, td:last-child { font-size: 13px; overflow-wrap: anywhere }
+  td:first-child, td:nth-last-child(2) { font-size: 13px; overflow-wrap: anywhere }
   .builder { font-size: 14px; gap: 6px; letter-spacing: -.4px; flex-wrap: wrap }
   .builder svg { width: 21px; height: 21px }
   .builder span:first-of-type { max-width: calc(100% - 27px) }
   .scale { display: none }
   html[data-hosted] #empty { font-size: 14px }
-  #quick { padding-block: 21px }
-  .quick-head { flex-direction: column; align-items: flex-start; gap: 16px }
-  #quick-title { font-size: 21px }
-  #quick p { font-size: 14px }
-  #copy-prompt { min-width: 150px }
+  #quick { gap: 16px; flex-direction: column; align-items: flex-start }
+  #copy-prompt { min-width: 154px; padding: 13px 17px; font-size: 15px }
   .quick-options { font-size: 13px; gap: 18px }
   #manual { display: flex; flex-direction: column; gap: 14px }
   #prompt { font-size: 13px; padding-left: 12px }
@@ -187,7 +164,6 @@ fieldset, legend { border: 0; padding: 0; margin: 0; min-width: 0 }
   .brand { font-size: 12px }
   .toolbar h2 { font-size: 20px }
   #open { font-size: 12px; padding: 10px }
-  #open:after { display: none }
   .summary { font-size: 11px }
   .import { font-size: 11px }
   .input-title { font-size: 13px }
@@ -205,4 +181,45 @@ fieldset, legend { border: 0; padding: 0; margin: 0; min-width: 0 }
 td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .05px; margin-top: 3px; font-weight: 400 }
 @media (max-width: 380px) {
   #sample { float: none; display: block; margin-top: 8px }
+}
+#rank-form { display: flex; align-items: center; gap: clamp(14px,2.6vw,34px); padding: 24px 0; border-bottom: 1px solid #4d4e48 }
+#rank-form label { font-size: 23px; letter-spacing: -.8px; font-weight: 500 }
+.rank-box { flex: 1; min-width: 0; display: flex; gap: 10px; padding: 5px; border-radius: 50px; background: #191a17; border: 1px solid #4d5046 }
+.rank-box:focus-within { border-color: #d2fa91 }
+.rank-box input#inline-total { min-width: 0; background: transparent; border: none; margin: 0; padding: 5px 0 5px 16px; font: 18px var(--mono); letter-spacing: -.4px; outline: none }
+#inline-total::placeholder { font: 16px 'Helvetica Neue',Arial,sans-serif; color: #abaea1 }
+#rank-it { flex-shrink: 0; padding-block: 11px }
+#rank-error { color: #ffcfb4; margin-top: 10px }
+#rules, #open { font-size: 14px; color: #cccac1 }
+#instructions:has(> :not([hidden])) { padding-bottom: 23px; border-bottom: 1px solid var(--line) }
+#estimate { flex-wrap: wrap; border-radius: 10px; background: #191b16; border-color: #49533b }
+#estimate span { flex: 1 1 200px; color: #d2fa91 }
+.export { width: 8%; text-align: right }
+.card-button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid #55564b; font-size: 21px; font-weight: 400 }
+.card-button:hover { background: var(--ink); color: var(--dark) }
+#share { width: min(480px,94vw) }
+#card-canvas { display: block; width: 100%; max-height: 56dvh; object-fit: contain; border-radius: 9px }
+.card-controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: space-between; font-size: 14px; margin-top: 16px }
+.card-controls input#card-alias { margin: 0 }
+@media (max-width: 760px) {
+  #rank-form { display: grid; grid-template-columns: 1fr auto; gap: 13px; padding: 20px 0 }
+  #rank-form label { font-size: 18px; letter-spacing: -.45px }
+  .rank-box { grid-area: 2 / 1 / 3 / 3; gap: 4px; padding: 4px }
+  .rank-box input#inline-total { font-size: 16px; padding-left: 10px }
+  #inline-total::placeholder { font-size: 14px }
+  #rules, #open { font-size: 12px; padding: 3px 0 }
+  .export { width: 14% }
+  .card-button { width: 34px; height: 34px; font-size: 18px }
+  th:nth-last-child(2), td:nth-last-child(2) { width: 40% }
+  td time { font-size: 10px }
+  #estimate { font-size: 13px }
+  #estimate span { flex-basis: 100% }
+}
+@media (max-width: 390px) {
+  #inline-total::placeholder { font-size: 12px }
+  #rank-it { padding-inline: 10px }
+  #rules { font-size: 11px }
+  .builder svg { display: none }
+  .builder span:first-of-type { max-width: 100% }
+  .card-controls { font-size: 12px; gap: 9px }
 }

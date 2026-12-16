@@ -23,6 +23,6 @@ const script = '<script src="./app.js" defer></script>';
 if (!template.includes(script) || !template.includes('<html lang="en">')) throw new Error("Check hosted markup.");
 const html = template.replace('<html lang="en">', '<html lang="en" data-hosted>')
   .replace(script, '<script src="./cloud.js" defer></script>\n  ' + script);
-for (const name of ["usage.js", "app.js", "style.css"]) await copyFile(join(root, name), join(out, name));
+for (const name of ["usage.js", "app.js", "style.css", "card.js"]) await copyFile(join(root, name), join(out, name));
 await writeFile(join(out, "index.html"), html);
 await writeFile(join(out, "config.json"), JSON.stringify(config) + "\n");

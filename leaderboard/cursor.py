@@ -41,7 +41,7 @@ def _count(value: str) -> int:
     return int(value)
 
 
-def collect(paths: list[Path], year: int, through: date) -> tuple[int, int]:
+def collect(paths: list[Path], year: int, through: date, *, on_event=None) -> tuple[int, int]:
     """Return total tokens and unique positive-usage events through the UTC date."""
     events = {}
     source_has_model = None
@@ -83,6 +83,10 @@ def collect(paths: list[Path], year: int, through: date) -> tuple[int, int]:
         total = sum(events.values())
         if total > _LIMIT:
             raise ValueError
+        if on_event:
+            for (stamp, model), value in events.items():
+                if value:
+                    on_event(stamp.date(), value, model or None)
         return total, sum(value > 0 for value in events.values())
     except (OSError, csv.Error, ValueError, OverflowError, AttributeError, TypeError):
         raise ValueError(_ERROR) from None

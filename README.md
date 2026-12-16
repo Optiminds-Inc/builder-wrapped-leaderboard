@@ -1,128 +1,109 @@
 # Builder Wrapped
 
-A personal year in code. See your recorded AI coding token usage and decide whether to share a score.
+See a year of AI coding usage, make an offline card and decide whether to share a score.
 
 [Annual leaderboard](https://rook.build/wrapped/) · [Interactive demo](https://rook.build/wrapped/?demo)
 
-## Start here
+## Start with a private scan
 
-On the [leaderboard](https://rook.build/wrapped/), select **Copy AI prompt**. Paste it into Codex, Claude Code or Cursor. Your agent can run the local scanner, show your score and wait for you to choose a nickname or a random alias. No signup or interactive login is required. Only approve sharing your own records.
-
-To do it yourself, run locally with Python 3.10+ and Git.
+On the leaderboard, select **Copy AI prompt** and paste it into your coding agent. Or run the CLI locally with Git and Python 3.10+. No provider keys or login are required.
 
 ```sh
 git clone https://github.com/Optiminds-Inc/builder-wrapped-leaderboard.git
 cd builder-wrapped-leaderboard
-python3 -m leaderboard --scan --year 2026 --out my-2026.json
+python3 -m leaderboard --list-sources
 ```
 
-The scanner never uploads your files. To compare privately, use **Check my rank → Import personal report** on the public board. To publish directly from your terminal, preview the public fields first.
+`--list-sources` checks for recognized files without opening usage records. **Use only your own records.** If you share this computer or use multiple accounts, [select your files explicitly](#choose-your-sources).
+
+To scan all detected sources and save both private files, run
+
+```sh
+python3 -m leaderboard --scan --year 2026 \
+  --card my-2026.html --card-name "Rook" --out my-2026.json
+```
+
+- Open **my-2026.html** locally. Switch between monthly bars, daily usage and a calendar heatmap, inspect tools and model families, and see active days, longest streak and peak day. Missing or unrecognized models appear as **Unknown**. Their tokens still count. The calendar shades group active dates by relative usage, with the peak day outlined. Expand Milestones to find the first UTC day reaching each power of ten from 1,000 tokens. Edit the card name and choose **Save PNG**. Review the visible details before sharing an image.
+- Keep **my-2026.json** for rank comparison or optional publication. It contains a format version, year, UTC cutoff, token total, yearly profile ID and checksum. The card name, daily activity, tools and models stay out of this report.
+
+Both outputs are optional. Use `--scan` alone to print totals for the current UTC year. Add `--through YYYY-MM-DD` for an inclusive cutoff. The default is today or December 31 for a past year. Scans stay local and never overwrite existing exports.
+
+## Choose your sources
+
+Providing any source limits the scan to your selections. Repeat a flag to include more files. Add `--auto` to keep other automatically detected tools. An explicit tool path replaces that tool's default locations.
+
+| Source | Flag | What the scanner reads |
+| --- | --- | --- |
+| Codex | `--codex` | Session and archive JSONL under `$CODEX_HOME` or `~/.codex` |
+| Claude Code | `--claude` | Project JSONL under `~/.claude/projects` |
+| Antigravity IDE and CLI | `--antigravity` | Planner and checkpoint counters in `transcript_full.jsonl` or `transcript.jsonl` under `~/.gemini/antigravity/brain` or `~/.gemini/antigravity-cli/brain` |
+| Kimi Code | `--kimi` | Current or legacy `wire.jsonl` sessions |
+| Gemini CLI | `--gemini` | Recorded chat sessions in JSON or JSONL |
+| OpenCode | `--opencode` | Read-only assistant usage from `opencode.db` |
+| Cursor | `--cursor` | Individual usage CSV, supplied explicitly |
+| DeepSeek and other tools | `--usage LABEL=FILE` | Personal, timestamped coding events in CSV, JSON or JSONL, supplied explicitly |
+
+For example, scan only selected Codex sessions and a Cursor export.
+
+```sh
+python3 -m leaderboard --scan --year 2026 \
+  --codex ~/.codex/sessions --cursor ~/Downloads/cursor-usage.csv
+```
+
+To include a separate set of DeepSeek requests alongside detected tools, run
+
+```sh
+python3 -m leaderboard --scan --year 2026 --auto \
+  --usage DeepSeek=~/Downloads/deepseek.jsonl --card my-combined.html
+```
+
+See [local record locations and formats](docs/native.md) and [usage import examples](docs/usage-imports.md). Only import requests that your other tools have not already counted. Team exports, bills, credits and monthly summaries are unsuitable for personal scans.
+
+## How totals work
+
+The board ranks recorded input plus output tokens, including cached input once. Equal totals share a rank, such as 1, 1, 3. Codex prefers completed response IDs and falls back to session counters. Claude Code keeps the largest consistent snapshot per assistant message. Antigravity prefers the full transcript when both copies exist. Cursor checks the reported total against available components and rejects team columns.
+
+Readers deduplicate within each source. Stable request IDs also match across `--usage` files. Records without IDs can merge simultaneous events. Separate tools can count the same request twice. Missing periods stay missing. The cutoff describes the scan window. Scores are self-reported, and checksums only catch accidental edits.
+
+## Compare or publish
+
+Choose the same year on the [leaderboard](https://rook.build/wrapped/). Enter a total for a private estimate or choose **Import report → Import personal report** and select **my-2026.json**. A typed total or [ordinary summary](examples/usage-2026.json) supports private comparison only. Estimates stay in the tab. Select **Make card** to save a simple score image without a daily breakdown.
+
+To join, choose one method per year. Your name or random alias, total and cutoff become public. A distinctive score can identify you.
+
+- **Browser** — Choose **Anonymous** or **Show name**, confirm the scan is yours and submit. Use **My entry** in the original browser to update or delete it. Clearing site data can leave an entry online without management access.
+- **CLI** — Preview a nickname or replace `--name "Rook"` with `--anonymous` for a random alias.
 
 ```sh
 python3 -m leaderboard --publish my-2026.json --name "Rook"
 ```
 
-After you approve the name, total, cutoff date and publication, use the same command with `--confirm`. Replace `--name "Rook"` with `--anonymous` to display a random alias. Keep names as single literal arguments. An agent should wait for your choice before using `--confirm`.
+Only after approving the name, total, date and publication, repeat the command with `--confirm`. An agent should wait for your explicit choice. To rename or update the entry, republish from the same profile. Preview removal with `python3 -m leaderboard --withdraw 2026` and add `--confirm` to remove it.
 
-```sh
-python3 -m leaderboard --publish my-2026.json --name "Rook" --confirm
-```
+Keep `profile.key` and `identity-YYYY.json` private in `~/.local/share/builder-wrapped/`. Losing the CLI identity can prevent updates or removal. Public submissions leave your logs, prompts and card on your computer. No background uploads run.
 
-To update a CLI entry, publish a fresh scan from the same profile using a new file name. To change the display name, republish the same report with the new name. To withdraw, preview the action with `python3 -m leaderboard --withdraw 2026` and append `--confirm` to remove the entry.
+## Local board and tests
 
-**Keep your local identity.** A CLI entry is managed from the original CLI profile. A browser entry is managed from the original browser. Choose one method per year. The CLI keeps a private yearly session under `~/.local/share/builder-wrapped/identity-YYYY.json` with owner-only permissions on POSIX. Keep that file and `profile.key` private. Losing them can leave an entry online without a recovery option. No repeat uploads run in the background.
-
-The personal scanner and a separate local leaderboard run from this checkout with Python and SQLite. The illustrated annual cards are still in design. The default theme is Nocturne, with Receipt, After Hours and Frequency as alternatives.
-
-## Try a board without sharing anything
-
-```sh
-python3 -m leaderboard
-```
-
-Open [the demo](http://127.0.0.1:8767/?demo), click **Check my rank**, then **Try sample**. Compare privately or join the simulated board under a random alias or a chosen display name. The demo uses fictional entries, never calls the leaderboard API, and resets on reload.
-
-[The local board](http://127.0.0.1:8767/) starts empty and persists entries in SQLite. The server listens on loopback only. A second browser profile can represent a second participant using their own report. Separate installations do not sync. Keep this development server off the public internet.
-
-## Measure your own usage
-
-From the checkout, run a private scan. Nothing is submitted.
-
-```sh
-python3 -m leaderboard --scan --year 2026
-```
-
-By default this reads Codex session and archive JSONL under `$CODEX_HOME` or `~/.codex` and Claude Code JSONL under `~/.claude/projects`. Use only personal records. If you work under multiple accounts on this machine, select only your own files. Shared log directories do not establish account ownership.
-
-To include your individual Cursor usage CSV, choose all the desired sources explicitly. Each option accepts a file or a directory and can be repeated. **Providing any source disables automatic discovery**. Omit paths you do not have.
-
-```sh
-python3 -m leaderboard --scan --year 2026 \
-  --codex ~/.codex/sessions \
-  --claude ~/.claude/projects \
-  --cursor ~/Downloads/cursor-usage.csv \
-  --out my-2026.json
-```
-
-Use `--through YYYY-MM-DD` to specify an inclusive UTC cutoff. Without it the scanner uses today or December 31 of a completed year. The date describes the scan window, not proof of complete records. The CLI won't overwrite an existing export.
-
-## Join, change visibility or leave in a browser
-
-1. Run the scan with `--out my-2026.json`. Review the totals locally. Only a yearly random profile identifier, format, year, cutoff, total and checksum go into this file. Keep the file private.
-2. On either board select the same year, then **Check my rank → Import personal report**. The initial estimate stays in the tab. Typed counts and ordinary summary JSON such as [the example](examples/usage-2026.json) support private estimates only.
-3. Choose **Anonymous** or **Show name** and confirm that the scan is yours. Only then does the browser submit a score. Other participants see the rank, alias or name, token total and cutoff. A distinctive total or nickname may identify you.
-4. Use **My entry** in the same browser profile to change visibility, replace a score with a newer scan or withdraw. The board keeps one row per yearly scan profile and one per browser per year. Withdrawing removes the row and recalculates standings. Clearing the site data loses management access and leaves any shared entry online.
-
-To print leaders in the local SQLite board, run
-
-```sh
-python3 -m leaderboard --top 2026
-```
-
-## Counting rules
-
-- Rank by recorded input plus output tokens, including cached input once. Equal totals share a rank, so the sequence can be 1, 1, 3. Token volume is a measure of usage. It says little about code quality, time spent or price.
-- **Codex** prefers completed response IDs and otherwise uses per-request counts with session counters to drop repeats. Cache reads and reasoning are already included in their parent totals. Mixed log formats on one day or inherited histories without clear IDs can affect results.
-- **Claude Code** counts each assistant message once, keeping the largest consistent usage snapshot. It adds uncached input, cache reads, cache writes and output without counting nested breakdowns twice.
-- **Cursor** uses an individual export's Total Tokens and checks component sums when available. Team columns are rejected. Rows sharing the same UTC timestamp and model lack a stable event ID. Exact copies collapse and conflicting totals stop the scan.
-- Files are deduplicated within each source. Select nonoverlapping sources if the same event is recorded by multiple tools. Missing periods are never extrapolated. Compare scan dates before interpreting a lead.
-
-The board is for friendly comparisons. The checksum catches unintended edits. It cannot prove that logs are genuine, that every activity was recorded, or that two devices belong to different people. This is not a provider-verified competition.
-
-## Local storage and tests
-
-The local board uses an HTTP-only owner cookie. The host stores yearly hashes of the profile and owner identifiers, the display choice, date and total. The database defaults to `~/.local/share/builder-wrapped/leaderboard.sqlite3` and can be changed with `--db PATH`. Keep the separate `profile.key` in that directory on the scanning machine. It is created only when exporting. No provider key or organization account is required.
+Run `python3 -m leaderboard` and open the [local board](http://127.0.0.1:8767/) or [fictional demo](http://127.0.0.1:8767/?demo). The demo resets on reload. The local board uses an HTTP-only owner cookie and SQLite at `~/.local/share/builder-wrapped/leaderboard.sqlite3` or `--db PATH`. It listens on loopback and stays separate from the public board. Use `python3 -m leaderboard --top 2026` to list local leaders.
 
 ```sh
 python3 -m unittest discover -s tests -v
-node --test tests/usage.test.cjs
+node --test tests/*.test.cjs
 ```
 
-Tests use synthetic data. The local CLI does not need Node or Firebase. Please keep personal logs and reports out of commits and issues.
+Tests use synthetic data. The CLI runs without Node or Firebase. Keep personal exports, cards and logs out of commits and issues.
 
-## Public board implementation
+## Hosting the public board
 
-The public board is separate from the local database. It reads the selected year's public entries from Firestore. The demo uses in-memory samples and does not contact Firebase. Private estimates stay in the current tab.
+The public board reads one year's entries from Firestore per refresh. Publishing uses anonymous Firebase Authentication. Private records link the owner to a score ID, a yearly profile hash and a name claim. Withdrawal deletes the score and its claims. The authentication identity remains available for reuse. The demo never contacts Firebase.
 
-An explicit submission creates an anonymous Firebase Auth identity in the browser or CLI. The CLI uses HTTPS to fetch the public configuration from rook.build and contacts the project's Firebase Authentication and Firestore APIs directly. It does not follow redirects or send raw reports, logs, prompts, file paths or local profile keys. Anyone can read display names or aliases, anonymous flags, token totals and cutoff dates. Private records associate the browser identity with a random score ID, a hash of the yearly profile ID and the chosen name. Database rules enforce owner-only changes and unique profile and name claims in a single atomic write. Withdrawal deletes these four records for the year. The anonymous identity remains available for reuse.
-
-These are self-reported scores. Client checks cannot prevent deliberate fabrication. The service reads all entries for one year per refresh, so read volume grows with participation.
-
-### Host your own copy
-
-Use Node 20+ and an isolated Firebase project with Anonymous Authentication and a default Firestore database. Review [the rules](firebase/firestore.rules) before deploying them. They grant no access to unrelated collections. Merge the rules if you share a database.
+Use Node 20+ and an isolated Firebase project with Anonymous Authentication and a default Firestore database. Review [the rules](firebase/firestore.rules) before deploying. Merge them with existing rules if you share a database.
 
 ```sh
 npm ci --prefix firebase --ignore-scripts
 node firebase/build.mjs /path/to/public-firebase-web-config.json
 ```
 
-The CLI publishing destination is pinned to rook.build. For another deployment, review the hosts and project constants in `leaderboard/publish.py` and `leaderboard/remote.py` before using the CLI.
+Supply only the browser Web SDK fields `projectId`, `apiKey`, `appId` and `authDomain`. Keep admin credentials and local files outside the build. Publish only `firebase/dist/` over HTTPS at a directory URL ending in a slash. CLI publishing uses rook.build and the project's Firebase APIs. Review hosts and project constants in `leaderboard/publish.py` and `leaderboard/remote.py` for another deployment.
 
-Supply the browser Web SDK fields `projectId`, `apiKey`, `appId` and `authDomain` only. Keep admin credentials out of this build. Publish only `firebase/dist/` over HTTPS at a directory URL ending in a slash. Keep your host's private files and your local reports outside that directory.
-
-For the optional integration suite, use Java 21+ and set `FIRESTORE_EMULATOR_JAR` to your local Cloud Firestore emulator JAR. The suite starts its own loopback-only test project.
-
-```sh
-node tests/firestore-rules.mjs --sdk
-```
+For optional integration tests, use Java 21+, set `FIRESTORE_EMULATOR_JAR` to your local emulator JAR and run `node tests/firestore-rules.mjs --sdk`. The suite starts a loopback-only test project.

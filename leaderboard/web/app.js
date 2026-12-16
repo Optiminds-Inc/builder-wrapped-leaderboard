@@ -15,25 +15,23 @@ let report = null;
 let privateReport = null;
 let importing = 0;
 const cutoff = () => year === current ? new Date().toISOString().slice(0, 10) : year + "-12-31";
-const command = () => "python3 -m leaderboard --scan --year " + year + " --out my-" + year + ".json";
+const command = () => "python3 -m leaderboard --scan --year " + year + " --out my-" + year + ".json --card my-" + year + ".html";
 const quickStart = () => [
   "git clone " + $("repo").href + ".git",
   "cd builder-wrapped-leaderboard",
   command()
 ].join("\n");
 const withdrawCommand = () => `python3 -m leaderboard --withdraw ${year} --confirm`;
-const aiPrompt = () => `Use ${$("repo").href} locally with Python 3.10+ to count my ${year} coding tokens. Use only my personal records. If there are multiple accounts or the scope is unclear, ask me which sources to include before scanning. Let the CLI read usage records. Never inspect or share my transcripts, code, credentials or keys.
+const aiPrompt = () => `Make my ${year} Builder Wrapped privately. Use the current open-source CLI from ${$("repo").href} with Git and Python 3.10+. Review the source before running it. Start with python3 -m leaderboard --list-sources. Limit the scan to my personal AI coding activity. If accounts or scope are unclear, ask me first.
 
-Run this in the project folder, adding only the source flags needed for my selected records:
+Include Codex, Claude Code, Google Antigravity, Kimi Code, Gemini CLI and OpenCode where available. Include personal coding exports I provide for Cursor, DeepSeek and other tools. If none are provided, proceed and list what I can add later. Use --auto with --cursor FILE.csv and/or --usage DeepSeek=FILE.jsonl for non-overlapping dated CSV, JSON or JSONL usage records. A model inside another tool is not a second source. Count each call once. Skip unsupported or missing counts and tell me what was excluded. No estimates, team totals, browser history, credentials or chat content. Use only the CLI to read usage records. If a file already exists, use fresh output names in both the scan and any approved publish command.
+
+Run the following in the project directory, adding selected source flags if needed.
 ${command()}
 
-Show me the total and UTC cutoff. Keep the result private by default. Ask whether I want to publish my total and cutoff on the public rook.build leaderboard under a nickname I choose or a random alias. Wait for my explicit approval of the score and display choice.
+Show the UTC cutoff, total, tool and model breakdowns, monthly distribution, first activity, halfway date and peak day from the local summary. Give me the local HTML card with daily, monthly and calendar views and PNG export. Keep logs, detailed data, profile keys and files private.
 
-Only after approval, use:
-python3 -m leaderboard --publish my-${year}.json --name "NICKNAME" --confirm
-Pass my chosen name as one literal argument without shell interpolation. For a random alias, replace --name "NICKNAME" with --anonymous.
-
-Only this CLI installation can manage a CLI entry. I can publish again to update it or run ${withdrawCommand()} to remove it. Do not withdraw anything now.`;
+Only publish if I explicitly approve the exact total, cutoff and a display name or random alias for the public rook.build board. Then run python3 -m leaderboard --publish my-${year}.json --name "NICKNAME" --confirm with the display name as a single literal argument without shell interpolation. For a random alias replace --name "NICKNAME" with --anonymous. I can update from this CLI profile or remove my entry with ${withdrawCommand()}. Do not withdraw anything now.`;
 let saving = false;
 const mine = () => rows.find(row => row.mine);
 const others = () => rows.filter(row => !row.mine);
@@ -148,22 +146,9 @@ function emblem(name) {
 }
 
 function draw() {
-  const winners = rows.filter(row => row.rank === 1);
-  const top = winners[0];
-  const group = winners.length > 1;
-  $("eyebrow").textContent = year + (top ? group ? "   /   Shared first place" : "   /   Token leader" : "   /   Builder Wrapped");
-  const headline = group && winners.length > 2 ? winners.length + " tied leaders" :
-    winners.map(e => e.name).join(" & ") || "Your year in tokens";
-  $("leader").textContent = headline;
-  $("leader").classList.toggle("intro", !top);
-  $("leader").classList.toggle("long", headline.length > 10);
-  $("score").replaceChildren();
-  if (top) {
-    $("score").append(element("strong", fmt(top.tokens)), group ? "tokens each" : "tokens");
-  } else {
-    $("score").textContent = "Add up your Codex, Claude Code and Cursor usage. Compare privately or share a score.";
-  }
-  $("open").textContent = mine() ? "My entry" : estimate ? "Edit estimate" : "Check my rank";
+  const top = rows[0];
+  $("eyebrow").textContent = year + "   /   AI coding";
+  $("open").textContent = mine() ? "My entry" : demo ? "Try a sample" : "Import report";
   $("count").textContent = rows.length + (rows.length === 1 ? " builder" : " builders");
   $("empty").hidden = !!rows.length;
   if (publicBoard) $("empty").textContent = "No public entries for " + year + " yet. Only personal scans can join.";
@@ -198,7 +183,12 @@ function draw() {
     stamp.dateTime = row.through;
     stamp.title = "Scan cutoff · " + row.through + " UTC";
     amount.append(stamp);
-    tr.append(element("td", row.rank), person, scale, amount);
+    const action = element("td", null, "export");
+    const card = element("button", "↗", "card-button");
+    card.setAttribute("aria-label", "Share card for " + row.name);
+    card.onclick = () => showShare(row);
+    action.append(card);
+    tr.append(element("td", row.rank), person, scale, amount, action);
     batch.append(tr);
   }
   tbody.append(batch);
@@ -208,11 +198,12 @@ async function loadYear() {
   year = Number($("year").value);
   privateReport = null;
   estimate = null;
-  $("open").disabled = $("year").disabled = true;
+  $("inline-total").value = "";
+  $("rank-error").hidden = true;
+  $("open").disabled = $("rank-it").disabled = $("year").disabled = true;
   $("feedback").hidden = true;
   if (publicBoard) {
     $("quick").hidden = false;
-    $("scan-year").textContent = year;
     $("prompt").textContent = aiPrompt();
     $("quick-commands").textContent = quickStart();
     $("copy-prompt").textContent = "Copy AI prompt";
@@ -222,7 +213,7 @@ async function loadYear() {
   try {
     rows = await board();
     draw();
-    $("open").disabled = false;
+    $("open").disabled = $("rank-it").disabled = false;
   } catch (error) {
     rows = [];
     draw();
@@ -341,6 +332,8 @@ async function save(withdrawOnly = false) {
       privateReport = null;
       estimate = null;
     }
+    $("inline-total").value = estimate ? fmt(estimate) : "";
+    $("rank-error").hidden = true;
     draw();
     $("entry").close();
   } catch (error) {
@@ -426,6 +419,37 @@ $("file").onchange = async () => {
     message("error", error instanceof SyntaxError ? "Choose a valid Builder Wrapped JSON file." : error.message);
   }
 };
+function showShare(row) {
+  const alias = $("card-alias");
+  alias.hidden = !!row.rank;
+  alias.value = "";
+  const render = () => WrappedCard.paint($("card-canvas"), {
+    ...row, name: row.name || alias.value.trim(), year, demo
+  });
+  alias.oninput = render;
+  render();
+  $("share").showModal();
+}
+$("download").onclick = () => WrappedCard.download($("card-canvas"), year);
+$("estimate-card").onclick = () => showShare({ tokens: estimate, through: privateReport?.through || cutoff() });
+$("rank-form").onsubmit = event => {
+  event.preventDefault();
+  if ($("rank-it").disabled) return;
+  const error = $("rank-error");
+  try {
+    const total = Usage.parseCount($("inline-total").value);
+    if (!total) throw new Error("Enter a token total greater than zero.");
+    estimate = total;
+    privateReport = null;
+    $("inline-total").value = fmt(total);
+    error.hidden = true;
+    draw();
+  } catch (reason) {
+    error.textContent = reason.message;
+    error.hidden = false;
+    $("inline-total").focus();
+  }
+};
 $("open").onclick = edit;
 $("retry").onclick = loadYear;
 function setPanel(id) {
@@ -464,7 +488,7 @@ async function copyText(button, source, panel) {
 }
 $("copy-prompt").onclick = () => copyText($("copy-prompt"), $("prompt"), "prompt");
 $("copy").onclick = () => copyText($("copy"), $("quick-commands"), "manual");
-$("forget").onclick = () => { estimate = privateReport = null; draw(); };
+$("forget").onclick = () => { estimate = privateReport = null; $("inline-total").value = ""; $("rank-error").hidden = true; draw(); };
 $("rules").onclick = () => {
   $("howto").textContent = hosted ? quickStart() : command();
   $("example").textContent = JSON.stringify({ year, codex: 2400000, claudeCode: 1700000, cursor: 900000 }, null, 2);
@@ -489,7 +513,7 @@ if (!offline) {
   $("switch").href = location.pathname + (demo ? "" : "?demo");
 }
 if (demo) $("notice").textContent = "Fictional entries. Reload to reset.";
-if (publicBoard) $("notice").textContent = "Self-reported usage · Only opt-in entries are public.";
+if (publicBoard) $("notice").textContent = "Self-reported · Opt-in only · UTC";
 for (let y = current; y >= 2020; y--) $("year").add(new Option(y, y));
 $("year").onchange = loadYear;
 loadYear();

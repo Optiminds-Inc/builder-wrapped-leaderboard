@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--port", type=int, default=8767, help="Loopback port (0 selects a free port)")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--scan", action="store_true", help="Read your local usage; no upload")
+    actions.add_argument("--list-sources", action="store_true", help="List recognized local sources without opening usage records")
     actions.add_argument("--top", type=int, metavar="YEAR", help="Print all tied leaders and exit")
     actions.add_argument("--publish", type=Path, metavar="REPORT", help="Preview a personal report for rook.build")
     actions.add_argument("--withdraw", type=int, metavar="YEAR", help="Preview withdrawal of this CLI's public score")
@@ -31,6 +32,13 @@ def main():
         kind = "CSV" if source == "cursor" else "JSONL"
         group.add_argument("--" + source, type=Path, action="append", metavar="PATH",
                            help=f"Personal {kind} file or directory. Can be repeated.")
+    for source in ("antigravity", "kimi", "gemini", "opencode"):
+        group.add_argument("--" + source, type=Path, action="append", metavar="PATH",
+                           help=f"Select personal {source} records. Can be repeated.")
+    group.add_argument("--usage", action="append", metavar="LABEL=FILE", help="Personal coding events in CSV, JSON or JSONL")
+    group.add_argument("--auto", action="store_true", help="Keep automatic sources alongside selected imports")
+    group.add_argument("--card", type=Path, metavar="FILE.html", help="Make a private offline card with PNG download")
+    group.add_argument("--card-name", help="Local card display name only")
     group.add_argument("--out", type=Path, help="Write a new, private leaderboard JSON file")
     args = parser.parse_args()
     if args.publish is not None and args.name is None and not args.anonymous:
@@ -50,8 +58,16 @@ def main():
         except ValueError as error:
             parser.error(str(error))
         return
-    if any(value is not None for value in (args.year, args.through, args.codex, args.claude, args.cursor, args.out)):
+    if args.auto or any(value is not None for value in (
+            args.year, args.through, args.codex, args.claude, args.cursor, args.out, args.card,
+            args.card_name, args.antigravity, args.kimi, args.gemini, args.opencode, args.usage)):
         parser.error("Use --scan with personal scan options.")
+    if args.list_sources:
+        from .personal import discover, LABELS
+        labels = [LABELS[k] for k in discover()]
+        print("Detected local sources: " + (", ".join(labels) or "none"))
+        print("Provide personal Cursor CSVs or other coding usage exports separately.")
+        return
     if args.publish is not None or args.withdraw is not None:
         from .publish import run
         try:

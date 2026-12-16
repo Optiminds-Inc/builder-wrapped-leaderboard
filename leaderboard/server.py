@@ -15,7 +15,7 @@ from .entries import Problem, initialize, save_entry
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
-          "/style.css": "style.css", "/usage.js": "usage.js"}
+          "/style.css": "style.css", "/usage.js": "usage.js", "/card.js": "card.js"}
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
 API = "/api/board"
 COOKIE = "bw_owner"

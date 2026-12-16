@@ -79,8 +79,31 @@ def files(roots, suffix):
     return sorted(paths)
 
 
+LABELS = {"codex": "Codex", "claude": "Claude Code", "antigravity": "Antigravity",
+          "kimi": "Kimi Code", "gemini": "Gemini CLI", "opencode": "OpenCode", "cursor": "Cursor"}
+
+
+def discover():
+    from . import antigravity, native
+    base = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex"))
+    projects = Path.home() / ".claude" / "projects"
+    roots = {"codex": [base / "sessions", base / "archived_sessions"], "claude": [projects]}
+    result = {key: [p for p in candidates if p.is_dir() and not p.is_symlink()
+                    and next(p.rglob("*.jsonl"), None)] for key, candidates in roots.items()}
+    result["antigravity"] = antigravity.discover()
+    result.update(native.discover())
+    return {key: value for key, value in result.items() if value}
+
+
+def write_private(path, text):
+    fd = os.open(path.expanduser(), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(text)
+
+
 def scan(args, home):
-    from . import codex, claude, cursor
+    from . import antigravity, claude, codex, cursor, external, native
+    from .insights import Summary, render
 
     year = args.year if args.year is not None else today().year
     if not 2020 <= year <= today().year:
@@ -88,34 +111,61 @@ def scan(args, home):
     end = args.through or min(date(year, 12, 31), today())
     if end.year != year or end > today():
         raise ValueError("Choose a date in the selected year, no later than today (UTC).")
-    if not (args.codex or args.claude or args.cursor):
-        base = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex"))
-        args.codex = [p for p in (base / "sessions", base / "archived_sessions")
-                      if p.is_dir() and next(p.rglob("*.jsonl"), None)]
-        projects = Path.home() / ".claude" / "projects"
-        args.claude = [projects] if projects.is_dir() and next(projects.rglob("*.jsonl"), None) else []
+    if args.card and args.card.suffix.lower() != ".html":
+        raise ValueError("Choose a .html file for your private card.")
+    if args.card_name is not None and (not args.card or not re.fullmatch(r"[\w. -]{1,32}", args.card_name)):
+        raise ValueError("Use --card with a short card name.")
+    outputs = [p.expanduser().resolve() for p in (args.out, args.card) if p]
+    if len(set(outputs)) != len(outputs) or any(p.exists() for p in outputs):
+        raise FileExistsError
+    imports = {}
+    for pair in args.usage or []:
+        label, sep, source = pair.partition("=")
+        if not sep or not source or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,29}", label):
+            raise ValueError("Provide a short tool name and export file as --usage LABEL=FILE.")
+        imports.setdefault(label, []).append(Path(source).expanduser())
+    selected = {key: getattr(args, key) for key in LABELS if getattr(args, key)}
+    if args.auto or not (selected or imports):
+        selected = {**discover(), **selected}
     print(f"Personal scan · {year}-01-01 to {end} UTC · available records only")
+    stats = Summary()
     total = 0
-    sources = (("Codex", codex, args.codex, ".jsonl"),
-               ("Claude Code", claude, args.claude, ".jsonl"),
-               ("Cursor", cursor, args.cursor, ".csv"))
-    for name, parser, roots, suffix in sources:
-        if not roots:
-            print(f"{name}: not included")
-            continue
-        count, events = parser.collect(files(roots, suffix), year, end)
-        if not events or not count:
-            print(f"{name}: no eligible usage in this window")
-            continue
-        print(f"{name}: {count:,} tokens in {events:,} events")
+    def record(label, result):
+        nonlocal total
+        count, events = result
+        print(f"{label}: {count:,} tokens in {events:,} events")
         total += count
+
+    # Each named source replaces its automatic roots. Source types are not additive
+    # when they cover the same requests, so never auto-import arbitrary exports.
+    for key, label in LABELS.items():
+        roots = selected.get(key)
+        if not roots:
+            continue
+        def capture(day, count, model, label=label):
+            stats.add(label, day, count, model)
+        callback = capture if args.card else None
+        if key in ("codex", "claude", "cursor"):
+            parser = {"codex": codex, "claude": claude, "cursor": cursor}[key]
+            result = parser.collect(files(roots, ".csv" if key == "cursor" else ".jsonl"),
+                                    year, end, on_event=callback)
+        elif key == "antigravity":
+            result = antigravity.collect(roots, year, end, on_event=callback)
+        else:
+            result = native.collect(key, roots, year, end, on_event=callback)
+        record(label, result)
+    for label, result in external.collect(imports, year, end, on_event=stats.add if args.card else None).items():
+        record(label, result)
     if not 0 < total <= MAX_COUNT:
         raise ValueError("No eligible total. Check the selected sources and dates.")
     print(f"Total: {total:,} tokens. Nothing has been submitted.")
+    if args.card:
+        data = stats.export(year, end, total, args.card_name or "")
+        write_private(args.card, render(data))
+        print("Models · " + " · ".join(f"{model} {count:,}" for model, count in data["models"]))
+        peak = max(data["days"], key=data["days"].get)
+        print(f"Private card saved. {len(data['days'])} active days · Peak {peak} UTC ({data['days'][peak]:,} tokens).")
     if args.out:
         report = make_report(year, end, total, home)
-        with os.fdopen(os.open(args.out.expanduser(), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-            json.dump(report, f, indent=2)
-            f.write("\n")
-        print("Personal report saved. Review it in the board before you decide whether to join.")
-
+        write_private(args.out, json.dumps(report, indent=2) + "\n")
+        print("Personal report saved. Review the totals before deciding whether to share.")
