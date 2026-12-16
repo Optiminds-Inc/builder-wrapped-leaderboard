@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Count your annual coding tokens across Codex, Claude Code and Cursor. Compare privately or join the Builder Wrapped leaderboard.">
+  <meta name="description" content="Count AI coding tokens, make a private annual card and compare your rank.">
   <link rel="icon" href="data:,">
   <title>Token leaderboard · Builder Wrapped</title>
   <link rel="stylesheet" href="./style.css">
   <script src="./usage.js" defer></script>
+  <script src="./card.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -24,55 +25,67 @@
     <section class="hero" aria-labelledby="leader">
       <div class="hero-text">
         <div class="caps" id="eyebrow"></div>
-        <h1 id="leader">Token leaderboard</h1>
-        <div id="score"></div>
+        <h1 id="leader">Your year <em>in tokens.</em></h1>
+        <div id="quick" hidden>
+          <button class="primary" id="copy-prompt" aria-live="polite">Copy AI prompt</button>
+          <div class="quick-options">
+            <button class="link" aria-expanded="false" aria-controls="prompt" id="review">View prompt</button>
+            <button class="link" aria-expanded="false" aria-controls="manual" id="terminal">Terminal</button>
+          </div>
+        </div>
       </div>
       <svg id="seal" viewBox="-270 -184 540 368" aria-hidden="true"></svg>
     </section>
-    <section id="quick" hidden aria-labelledby="quick-title">
-      <div class="quick-head">
-        <div>
-          <h2 id="quick-title">Ask your coding agent</h2>
-          <p>Paste the prompt into Codex, Claude Code or Cursor. Review your <span id="scan-year"></span> total before you share. No sign-in required.</p>
-        </div>
-        <button class="primary" id="copy-prompt" aria-live="polite">Copy AI prompt</button>
-      </div>
-      <div class="quick-options">
-        <button class="link" aria-expanded="false" aria-controls="prompt" id="review">Read prompt</button>
-        <button class="link" aria-expanded="false" aria-controls="manual" id="terminal">Use the terminal</button>
-      </div>
+    <div id="instructions">
       <pre id="prompt" hidden></pre>
       <div id="manual" hidden>
-        <p>Run this on your computer with Git and Python 3.10+. It scans local Codex and Claude Code records. See the <a id="readme" target="_blank" rel="noopener noreferrer">README</a> for Cursor exports and custom folders.</p>
+        <p>Requires Git and Python 3.10+. See the <a id="readme" target="_blank" rel="noopener noreferrer">README</a> for imports and specific folders.</p>
         <div class="terminal">
           <div><span>Private scan</span><button id="copy" class="link" aria-live="polite">Copy commands</button></div>
           <pre id="quick-commands"></pre>
         </div>
-        <p>Check the result before sharing. Use <strong>Check my rank</strong> for a browser import or publish via the CLI. Manage each entry where you published it.</p>
+        <p>Open the HTML card locally. Only import the small JSON report if you want to join.</p>
       </div>
-    </section>
+    </div>
+    <form id="rank-form">
+      <label for="inline-total">Your tokens</label>
+      <div class="rank-box">
+        <input id="inline-total" type="text" autocomplete="off" inputmode="numeric" placeholder="Enter your token total" maxlength="24">
+        <button type="submit" class="primary" id="rank-it" disabled>Check rank ↗</button>
+      </div>
+      <button type="button" id="open" class="link" disabled>Import report</button>
+    </form>
+    <p id="rank-error" role="alert" hidden></p>
     <section aria-labelledby="title" id="standings">
       <div class="toolbar">
         <div class="board-title">
           <h2 id="title">Leaderboard</h2>
           <select id="year" aria-label="Ranking year"></select>
         </div>
-        <button class="primary" id="open" disabled>Check my rank</button>
-      </div>
-      <div class="summary">
-        <span id="count"></span><span id="scope">Personal token usage</span>
         <button id="rules" class="link">How it works</button>
       </div>
+      <div class="summary">
+        <span id="count"></span>
+      </div>
       <div role="status" id="feedback" hidden><span id="failure"></span> <button class="link" id="retry">Try again</button></div>
-      <aside id="estimate" hidden><span></span><button class="link" id="forget">Clear</button></aside>
+      <aside id="estimate" hidden aria-live="polite"><span></span><button type="button" class="link" id="estimate-card">Make card</button><button class="link" id="forget">Clear</button></aside>
       <div id="empty" hidden>No entries yet. You can check your rank privately before you join.</div>
       <table id="results" hidden>
-        <thead><tr><th scope="col">Rank</th><th scope="col">Builder</th><th scope="col" class="scale">Relative to #1</th><th scope="col">Tokens</th></tr></thead>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Builder</th><th scope="col" class="scale">Relative to #1</th><th scope="col">Tokens</th><th scope="col" class="export">Card</th></tr></thead>
         <tbody></tbody>
       </table>
     </section>
   </main>
   <footer><span>Builder Wrapped</span><span id="notice">Only shared entries appear here.</span></footer>
+  <dialog id="share" aria-labelledby="card-title">
+    <div class="dialog-head"><h2 id="card-title">Share card</h2><button class="close" aria-label="Close">×</button></div>
+    <canvas id="card-canvas" aria-label="Builder Wrapped score card"></canvas>
+    <div class="card-controls">
+      <input id="card-alias" maxlength="32" aria-label="Name on private card" placeholder="Display name" hidden>
+      <button type="button" class="primary" id="download">Save PNG ↓</button>
+      <a href="https://rook.build/wrapped/" rel="noreferrer">rook.build/wrapped</a>
+    </div>
+  </dialog>
   <dialog id="entry" aria-labelledby="entry-title">
     <form id="form" autocomplete="off">
       <div class="dialog-head">
@@ -120,12 +133,12 @@
   <dialog id="help" aria-labelledby="help-title">
     <div class="dialog-head"><h2 id="help-title">How it works</h2><button class="close" aria-label="Close">×</button></div>
     <h3>Personal usage only</h3>
-    <p>Run Builder Wrapped on your own Codex and Claude Code logs and personal Cursor export. Review the file before sharing it. Never include a team or shared account.</p>
+    <p>Use your own coding records. Copy the prompt into your coding agent or run the CLI. Review the total before sharing. Exclude team usage.</p>
     <p>Only personal scans can join. You can type a number or import an ordinary summary to compare privately. No personal records are scanned by this page.</p>
     <p>We count recorded input and output tokens, including cached input once. Each row shows the UTC cutoff. Missing logs can undercount usage. Equal totals share a rank. Checksums catch accidental edits. Providers haven’t verified these scores.</p>
     <h3>Generate a personal file</h3>
     <pre id="howto"></pre>
-    <p>Use Python 3.10+ to scan your local Codex and Claude Code records. See the README to select specific folders or add Cursor.</p>
+    <p>The CLI checks Codex, Claude Code, Antigravity, Kimi Code, Gemini CLI and OpenCode. Add Cursor CSV or other dated exports like DeepSeek. Your private HTML card includes daily use, models and milestones.</p>
     <h3>Private by default</h3>
     <p>Compare without posting. If you choose to join, only the cutoff date, your token total and a random alias or your chosen display name appear on the board. A distinctive total can still identify you.</p>
     <p id="management"></p>

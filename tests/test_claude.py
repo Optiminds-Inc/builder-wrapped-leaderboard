@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+import warnings
 from datetime import date
 from pathlib import Path
 
@@ -56,6 +57,44 @@ class ClaudeTest(unittest.TestCase):
                       event(input_tokens=0, output_tokens=0, cache_read_input_tokens=0,
                             cache_creation_input_tokens=0))
         self.assertEqual(collect([a], 2026, END), (47, 2))
+
+    def test_explicit_zero_omits_verified_writes_and_warns_once(self):
+        record = event("private-id", cache_creation_input_tokens=0, cache_creation={
+            "ephemeral_5m_input_tokens": 3, "ephemeral_1h_input_tokens": 2})
+        a, b = self.file(record, record), self.file(record)
+        with warnings.catch_warnings(record=True) as alerts:
+            warnings.simplefilter("always")
+            self.assertEqual(collect([a, b], 2026, END), (33, 1))
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("zero cache writes", str(alerts[0].message))
+        self.assertNotIn("private", str(alerts[0].message))
+
+    def test_zero_does_not_mask_invalid_subcounts_or_nonzero_mismatches(self):
+        for total, parts in [(0, (-1, 3)), (0, (False, 4)), (False, (1, 2)),
+                             (0, (2**53 - 1, 1)), (2, (0, 0)), (2, (1, 2))]:
+            record = event(cache_creation_input_tokens=total, cache_creation={
+                "ephemeral_5m_input_tokens": parts[0], "ephemeral_1h_input_tokens": parts[1]})
+            with self.subTest(total=total, parts=parts), self.assertRaises(ValueError):
+                collect([self.file(record)], 2026, END)
+
+    def test_model_breakdown_uses_first_utc_day_and_largest_snapshot(self):
+        first = event(stamp="2026-01-02T00:00:00+01:00", output_tokens=1)
+        full = event()
+        full["message"]["model"] = "claude-test"
+        a = self.file(first, full, event("other"), event("future", stamp="2026-01-03T00:00:00Z"))
+        b = self.file(full, first)
+        for paths in ([a, b], [b, a]):
+            events = []
+            result = collect(paths, 2026, END, on_event=lambda *e: events.append(e))
+            self.assertEqual(result, (76, 2))
+            self.assertCountEqual(events, [(date(2026, 1, 1), 38, "claude-test"), (END, 38, None)])
+
+    def test_invalid_total_never_publishes_partial_breakdown(self):
+        path = self.file(event(), event("other", input_tokens=2**53 - 1))
+        events = []
+        with self.assertRaises(ValueError):
+            collect([path], 2026, END, on_event=lambda *e: events.append(e))
+        self.assertEqual(events, [])
 
     def test_ambiguity_and_invalid_input_never_echo_data(self):
         broken = self.file()

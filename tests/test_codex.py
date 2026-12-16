@@ -70,6 +70,63 @@ class CodexTest(unittest.TestCase):
                          {"type": "event_msg", "payload": {"type": "token_count", "info": None}})
         self.assertEqual(collect([path], 2026, END), (0, 0))
 
+    def test_fork_header_survives_replayed_ancestors_and_baseline(self):
+        child = meta("beta", forked_from_id="alpha", timestamp="2026-01-01T03:00:00+01:00")
+        path = self.file(child, meta("ancestor"), counter(A, 25, 25),
+                         meta("alpha"), raw(A, "inherited", 17), counter(A, 50, 25),
+                         counter(B, 50, 25), counter("2026-01-01T03:01:00Z", 50, 25),
+                         counter(C, 58, 8))
+        path = path.rename(self.root / "rollout-2026-01-01T02-00-00-beta.jsonl")
+        parent = self.file(meta("alpha"), counter(C, 58, 12))
+        self.assertEqual(collect([path], 2026, END), (8, 1))
+        self.assertEqual(collect([path, parent, path], 2026, END), (20, 2))
+
+    def test_unrelated_export_does_not_pin_a_fork_or_inherit_its_baseline(self):
+        path = self.file(meta("beta", parent_thread_id="alpha", timestamp=B),
+                         counter(A, 50, 25), meta("other"), counter(A, 50, 25))
+        path = path.rename(self.root / "rollout-2026-01-01T02-00-00-notbeta.jsonl")
+        self.assertEqual(collect([path], 2026, END), (25, 1))
+
+    def test_replay_does_not_hide_conflicts(self):
+        child = meta("beta", history_base="base", timestamp=B)
+        for rows in ([meta("")], [counter(A, 5, 10)],
+                     [counter(B, 70, 10), counter(C, 70, 11)],
+                     [raw(B, "r", 12), raw(C, "r", 13)]):
+            path = self.file(child, meta("alpha"), *rows)
+            path = path.rename(self.root / "rollout-2026-01-01T02-00-00-beta.jsonl")
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                collect([path], 2026, END)
+
+    def test_model_breakdown_respects_raw_precedence_replays_and_utc(self):
+        context = {"type": "turn_context", "timestamp": B, "payload": {"model": "codex-test"}}
+        earlier = raw("2026-01-02T00:30:00+01:00", "r1", 19)
+        earlier["payload"]["model"] = "explicit"
+        path = self.file(meta("beta", forked_from_id="alpha", timestamp=B),
+                         meta("alpha"), counter(A, 50, 25), context,
+                         counter(B, 50, 25), counter(B, 70, 20), earlier, counter(C, 78, 8))
+        path = path.rename(self.root / "rollout-2026-01-01T02-00-00-beta.jsonl")
+        copy = self.file(meta("gamma", model_provider="example"), raw(C, "r1", 19), raw(C, "r2", 7))
+        events = []
+        result = collect([copy, path, path], 2026, END, on_event=lambda *e: events.append(e))
+        self.assertEqual(result, (34, 3))
+        self.assertCountEqual(events, [(date(2026, 1, 1), 19, "explicit"),
+                                       (END, 8, "codex-test"), (END, 7, None)])
+
+    def test_conflict_never_publishes_partial_breakdown(self):
+        path = self.file(meta(), raw(A, "r", 12), counter(B, 70, 10), counter(C, 70, 11))
+        events = []
+        with self.assertRaises(ValueError):
+            collect([path], 2026, END, on_event=lambda *e: events.append(e))
+        self.assertEqual(events, [])
+
+    def test_ancestor_context_does_not_supply_child_model(self):
+        path = self.file(meta("beta", parent_thread_id="alpha", timestamp=B),
+                         {"type": "turn_context", "timestamp": A, "payload": {"model": "parent"}},
+                         counter(B, 25, 25))
+        events = []
+        collect([path], 2026, END, on_event=lambda *e: events.append(e))
+        self.assertEqual(events, [(date(2026, 1, 1), 25, None)])
+
     def test_invalid_or_conflicting_usage_is_rejected_privately(self):
         for rows in ([counter(A, 9, 9)], [meta(), counter(A, 12, 16)],
                      [meta(), counter(A, True, 16)], [meta(), counter("secret", 16, 16)],

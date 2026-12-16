@@ -44,8 +44,14 @@ def _tokens(usage, *, estimate=False):
     return total
 
 
+def _model(data):
+    value = data.get("model")
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
 def _events(path):
-    session = fork_start = None
+    session = fork_start = inherited = model = None
+    pinned = False
     with path.open(encoding="utf-8") as stream:
         for line in stream:
             if not line.strip():
@@ -53,11 +59,29 @@ def _events(path):
             row = json.loads(line)
             data = row.get("payload")
             if row.get("type") == "session_meta":
-                session = _id(data["id"])
-                fork_start = None
+                owner = _id(data["id"])
+                cutoff = None
                 if data.get("forked_from_id") or data.get("parent_thread_id") or data.get("history_base"):
                     if data.get("timestamp"):
-                        fork_start = _stamp(data["timestamp"])
+                        cutoff = _stamp(data["timestamp"])
+                # Only a matching first fork header owns the entire rollout.
+                # Replayed ancestor headers cannot change its identity or cutoff.
+                if pinned:
+                    continue
+                pinned = (session is None and cutoff is not None
+                          and path.name.startswith("rollout-") and path.stem.endswith("-" + owner))
+                session, fork_start, inherited, model = owner, cutoff, None, _model(data)
+                continue
+            if row.get("type") == "turn_context":
+                if fork_start:
+                    try:
+                        if _stamp(row.get("timestamp")) < fork_start:
+                            continue
+                    except (ValueError, OverflowError):
+                        # No reliable way to attribute this context to the child.
+                        model = None
+                        continue
+                model = _model(data) if isinstance(data, dict) else None
                 continue
             if row.get("type") != "event_msg":
                 continue
@@ -69,24 +93,33 @@ def _events(path):
             if kind == "raw_response_completed" and data["token_usage"] is None:
                 continue
             stamp = _stamp(row["timestamp"])
-            if fork_start and stamp < fork_start:
-                continue
             response = cumulative = None
+            event_model = _model(data)
             if kind == "raw_response_completed":
                 response = _id(data["response_id"])
                 count = _tokens(data["token_usage"])
+                event_model = event_model or _model(data["token_usage"])
             else:
                 info = data["info"]
                 count = _tokens(info["last_token_usage"], estimate=True)
+                event_model = event_model or _model(info) or _model(info["last_token_usage"])
                 cumulative = _number(info["total_token_usage"]["total_tokens"])
                 if cumulative < count:
                     raise ValueError
+            if fork_start and stamp < fork_start:
+                if count and response is None:
+                    inherited = cumulative, count
+                continue
+            if count and response is None and inherited is not None:
+                if inherited == (cumulative, count):
+                    continue
+                inherited = None
             if count:
-                yield _id(session), stamp, response, cumulative, count
+                yield _id(session), stamp, response, cumulative, count, event_model or model
 
 
-def collect(paths: list[Path], year: int, through: date) -> tuple[int, int]:
-    """Return (tokens, events) through the given UTC day, counting each session once."""
+def collect(paths: list[Path], year: int, through: date, *, on_event=None) -> tuple[int, int]:
+    """Return tokens and events, optionally reporting each counted UTC day, count and model."""
     try:
         if type(year) is not int or type(through) is not date or through.year != year:
             raise ValueError
@@ -94,28 +127,39 @@ def collect(paths: list[Path], year: int, through: date) -> tuple[int, int]:
         covered = set()
         counters = defaultdict(dict)
         for path in paths:
-            for session, stamp, response, cumulative, count in _events(path):
+            for session, stamp, response, cumulative, count, model in _events(path):
                 day = stamp.date()
                 if day > through:
                     continue
                 if response is not None:
                     # The same completion may appear again in a fork or export.
                     covered.add((session, day))
-                    if response in raw and raw[response][1] != count:
+                    old = raw.get(response)
+                    if old is not None and old[1] != count:
                         raise ValueError
-                    raw[response] = min(raw.get(response, (day, count)), (day, count))
+                    if old is None or stamp < old[0] or (stamp == old[0] and not old[2]):
+                        raw[response] = stamp, count, model
                 else:
-                    if counters[session].setdefault((stamp, cumulative), count) != count:
+                    key = stamp, cumulative
+                    old = counters[session].get(key)
+                    if old is not None and old[0] != count:
                         raise ValueError
+                    if old is None or not old[1]:
+                        counters[session][key] = count, model
+        # Validate every session before publishing any part of the breakdown.
+        pending = [] if on_event is not None else None
         total = events = 0
-        for day, count in raw.values():
+        for stamp, count, model in raw.values():
+            day = stamp.date()
             if day.year == year:
                 total += count
                 events += 1
+                if pending is not None:
+                    pending.append((day, count, model))
         for session, rows in counters.items():
             previous = last = None
             # Earlier rows establish a baseline for a replay across New Year.
-            for (stamp, cumulative), count in sorted(rows.items()):
+            for (stamp, cumulative), (count, model) in sorted(rows.items()):
                 if cumulative == previous:
                     if count != last:
                         raise ValueError
@@ -129,6 +173,12 @@ def collect(paths: list[Path], year: int, through: date) -> tuple[int, int]:
                 if day.year == year and (session, day) not in covered:
                     total += count
                     events += 1
-        return _number(total), events
+                    if pending is not None:
+                        pending.append((day, count, model))
+        result = _number(total), events
     except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
         raise ValueError("Cannot read unambiguous Codex usage. Check the local rollout files.") from None
+    if pending is not None:
+        for event in pending:
+            on_event(*event)
+    return result
