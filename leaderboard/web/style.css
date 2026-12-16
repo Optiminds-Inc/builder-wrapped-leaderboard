@@ -65,7 +65,7 @@ td:first-child { color: var(--sub); padding-left: 6px }
 tr.winner td { color: var(--ink); font-weight: 650 }
 #results tbody tr { cursor: pointer }
 #results tbody tr:is(:hover, :focus-within) { background: #161714 }
-#results tbody tr:is(:hover, :focus-within) .card-button { color: #d2fa91; border-color: #d2fa91 }
+#results tbody tr:is(:hover, :focus-within) .card-button { color: #d2fa91 }
 #card-title { overflow-wrap: anywhere; font-size: 21px; letter-spacing: -.5px }
 tr.mine { background: #191a17 }
 .you { font-size: 10px; border: 1px solid #64645f; border-radius: 4px; padding: 2px 4px }
@@ -87,12 +87,12 @@ dialog p { color: #b9bab3; margin: 12px 0; line-height: 1.45 }
 #remove { margin-top: 13px; width: 100%; text-align: center }
 #help h3 { margin-top: 20px; font-size: 17px }
 td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .05px; margin-top: 3px; font-weight: 400 }
-#rules { flex: none; width: 28px; height: 28px; border: 1px solid #686962; border-radius: 50%; font-size: 15px }
-#rules:hover { border-color: var(--ink); color: var(--ink) }
+#rules { white-space: nowrap; padding-block: 10px; margin-block: -10px }
+#rules:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px }
 #manage { margin-bottom: 18px; font-size: 14px; color: var(--sub) }
 .export { width: 7%; text-align: right }
-.card-button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid #55564b; font-size: 21px; font-weight: 400 }
-.card-button:hover { background: var(--ink); color: var(--dark) }
+.card-button { display: inline-grid; place-items: center; vertical-align: middle; width: 38px; height: 38px; color: var(--sub) }
+.card-button svg { width: 18px; height: 18px; pointer-events: none }
 #share {
   width: min(568px, 96vw, max(340px, calc(98dvh - 170px)));
   max-width: 96vw; max-height: 96dvh; overflow: auto; overscroll-behavior: contain;
@@ -136,7 +136,7 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   text-align: center; text-wrap: pretty; font-size: 14px; font-weight: 550; box-shadow: 0 3px 22px #0006;
 }
 #share-status a { display: block; margin-top: 5px; color: inherit; font-weight: 700 }
-#quick p { max-width: 520px; line-height: 1.55; color: var(--sub); font-size: 14px; text-wrap: pretty }
+#quick p { max-width: 520px; line-height: 1.55; color: var(--sub); font-size: 14px; text-wrap: balance }
 #review { white-space: nowrap; color: var(--ink); margin-left: 4px }
 #prompt { margin: 24px 0 0; font-family: inherit; line-height: 1.6 }
 #copy-prompt:enabled:hover { background: #e3ffb0 }
@@ -160,7 +160,7 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   .brand { font-size: 14px; gap: 7px }
   .brand i { width: 24px; height: 24px }
   .context { gap: 12px; font-size: 12px }
-  #repo { padding-left: 10px; gap: 3px }
+  #repo span { display: none }
   .hero { min-height: 231px }
   .hero-text { width: 100%; padding: 26px 0 25px }
   #seal { width: 43%; right: -2%; top: 6%; opacity: .90; mask-image: linear-gradient(to right,transparent 0%, #000 38%) }
@@ -185,9 +185,7 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   #quick p { font-size: 13px; max-width: min(100%, 390px) }
   #prompt { font-size: 14px; padding-left: 12px }
   dialog { padding: 20px }
-  #rules { width: 25px; height: 25px; font-size: 13px }
   .export { width: 46px }
-  .card-button { width: 34px; height: 34px; font-size: 18px }
   td time { font-size: 10px }
 }
 @media(max-width: 500px) {
@@ -200,9 +198,7 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   header { gap: 6px }
   .brand { font-size: 12px }
   .brand i { width: 19px; height: 19px }
-  .context { gap: 6px; font-size: 11px }
-  #repo { padding-left: 6px }
-  #repo span { display: none }
+  .context { gap: 12px; font-size: 11px }
   #copy-prompt { padding-inline: 10px; font-size: 14px }
   #seal { width: 40%; top: 7% }
   #quick p { font-size: 12px }
