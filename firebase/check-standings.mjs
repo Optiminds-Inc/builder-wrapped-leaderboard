@@ -38,6 +38,24 @@ export async function integration(port, projectId) {
     const [renamed] = await a("POST", { ...entry("a", 0, "小明"), report: null });
     assert.equal(renamed.name, "小明");
     assert.equal(renamed.tokens, 250);
+    const named = { ...entry("a", 0, "小明"), report: null };
+    const profile = { x: "sample_13", tiktok: "my.example", avatar: "/9j//9k=" };
+    for (const bad of [
+      { avatar: "https://example.org/picture.jpg" }, { x: "@bob" }, { tiktok: "a..b" },
+      { x: "x".repeat(16) }, { avatar: "/9j/" + "AAAA".repeat(4096) + "/9k=" },
+      { privateNotes: "never store" }, { name: "different name" }, null, []
+    ]) await assert.rejects(a("POST", { ...named, profile: bad }), /avatar and social/);
+    const [withProfile] = await a("POST", { ...named, profile });
+    assert.deepEqual(withProfile, { ...renamed, ...profile });
+    const [publicRow] = await guest();
+    assert.deepEqual(publicRow, { ...withProfile, mine: false });
+    assert.deepEqual((await a("POST", entry("a", 250, named.name)))[0], withProfile);
+    assert.deepEqual((await a("POST", { ...named, profile: {} }))[0], renamed);
+    assert.deepEqual((await a("POST", { ...entry("a", 250, named.name), profile }))[0], withProfile);
+    const [anon] = await a("POST", { ...entry("a", 0), report: null, profile });
+    assert.ok(anon.anonymous);
+    for (const key in profile) assert.ok(!(key in anon));
+    assert.deepEqual((await a("POST", named))[0], renamed);
     await assert.rejects(a("POST", entry("d", 999)));
     const after = await a("DELETE", { year: 2023 });
     assert.equal(after.length, 2);
@@ -45,7 +63,7 @@ export async function integration(port, projectId) {
     await b("DELETE", { year: 2023 });
     await c("DELETE", { year: 2023 });
     assert.deepEqual(await guest(), []);
-    console.log("Firestore SDK checks passed for opt-in, duplicates, ties, edits and withdrawal.");
+    console.log("Firestore SDK checks passed for opt-in, profiles, anonymity, duplicates, ties, edits and withdrawal.");
   } finally {
     await Promise.all(apps.map(app => deleteApp(app)));
   }

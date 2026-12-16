@@ -21,3 +21,29 @@ test("earliest tied peak and exact halfway count as milestones", () => {
   assert.deepEqual(t.milestones, []);
   assert.equal(WrappedCard.board, "https://rook.build/wrapped/");
 });
+
+test("profile links use only opted-in handles and fixed social hosts", () => {
+  const profile = {x:"someone_01",tiktok:"tiktok.user"};
+  assert.deepEqual(WrappedCard.socials(profile), [
+    ["X","someone_01","https://x.com/someone_01"],
+    ["TikTok","tiktok.user","https://www.tiktok.com/@tiktok.user"]
+  ]);
+  assert.deepEqual(WrappedCard.socials({...profile,anonymous:true}), []);
+  assert.deepEqual(WrappedCard.socials({x:"/path",tiktok:"bad..dots"}), []);
+  assert.equal(WrappedCard.avatarURL("https://example.com/track"), null);
+  assert.equal(WrappedCard.avatarURL("data:image/svg+xml;base64,abc"), null);
+});
+
+test("the public page only offers the coding-agent flow for new entries", () => {
+  const fs = require("node:fs");
+  const read = name => fs.readFileSync(require.resolve("../leaderboard/web/" + name), "utf8");
+  const html = read("index.html");
+  assert.doesNotMatch(html, /<form|type="file"|id="(source|open|terminal|rank-form|inline-total)"|Public board|Import report/i);
+  assert.match(html, /Copy AI prompt to get your rank/);
+  assert.match(html, /Codex, Claude Code, Antigravity/);
+  const script = read("app.js");
+  for (const token of ["Honor pledge","--avatar","--x","--tiktok","--rank","--anonymous","explicit approval"]) {
+    assert.ok(script.includes(token));
+  }
+  assert.doesNotMatch(script, /board\("POST"/);
+});

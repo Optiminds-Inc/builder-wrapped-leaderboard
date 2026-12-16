@@ -6,9 +6,8 @@
   <meta name="color-scheme" content="dark">
   <meta name="description" content="Count AI coding tokens, make a private annual card and compare your rank.">
   <link rel="icon" href="data:,">
-  <title>Token leaderboard · Builder Wrapped</title>
+  <title>AI Coding Leaderboard · Builder Wrapped</title>
   <link rel="stylesheet" href="./style.css">
-  <script src="./usage.js" defer></script>
   <script src="./card.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
@@ -16,7 +15,6 @@
   <header>
     <div class="brand"><i aria-hidden="true"></i>Builder Wrapped</div>
     <div class="context">
-      <span id="source"></span>
       <a id="switch" hidden></a>
       <a id="repo" href="https://github.com/Optiminds-Inc/builder-wrapped-leaderboard" target="_blank" rel="noopener noreferrer">GitHub<span aria-hidden="true">↗</span></a>
     </div>
@@ -25,51 +23,29 @@
     <section class="hero" aria-labelledby="leader">
       <div class="hero-text">
         <div class="caps" id="eyebrow"></div>
-        <h1 id="leader">Your year <em>in tokens.</em></h1>
-        <div id="quick" hidden>
-          <button class="primary" id="copy-prompt" aria-live="polite">Copy AI prompt</button>
-          <div class="quick-options">
-            <button class="link" aria-expanded="false" aria-controls="prompt" id="review">View prompt</button>
-            <button class="link" aria-expanded="false" aria-controls="manual" id="terminal">Terminal</button>
-          </div>
+        <h1 id="leader">AI Coding <em>Leaderboard</em></h1>
+        <div id="quick">
+          <button class="primary" id="copy-prompt" aria-live="polite">Copy AI prompt to get your rank</button>
+          <p>Paste the prompt into Codex, Claude Code, Antigravity, or any AI coding agent. <button class="link" aria-expanded="false" aria-controls="prompt" id="review">View prompt</button></p>
         </div>
       </div>
       <svg id="seal" viewBox="-270 -184 540 368" aria-hidden="true"></svg>
     </section>
-    <div id="instructions">
-      <pre id="prompt" hidden></pre>
-      <div id="manual" hidden>
-        <p>Requires Git and Python 3.10+. See the <a id="readme" target="_blank" rel="noopener noreferrer">README</a> for imports and specific folders.</p>
-        <div class="terminal">
-          <div><span>Private scan</span><button id="copy" class="link" aria-live="polite">Copy commands</button></div>
-          <pre id="quick-commands"></pre>
-        </div>
-        <p>Open the HTML card locally. Only import the small JSON report if you want to join.</p>
-      </div>
-    </div>
-    <form id="rank-form">
-      <label for="inline-total">Your tokens</label>
-      <div class="rank-box">
-        <input id="inline-total" type="text" autocomplete="off" inputmode="numeric" placeholder="Enter your token total" maxlength="24">
-        <button type="submit" class="primary" id="rank-it" disabled>Check rank ↗</button>
-      </div>
-      <button type="button" id="open" class="link" disabled>Import report</button>
-    </form>
-    <p id="rank-error" role="alert" hidden></p>
+    <pre id="prompt" hidden></pre>
     <section aria-labelledby="title" id="standings">
       <div class="toolbar">
         <div class="board-title">
-          <h2 id="title">Leaderboard</h2>
+          <h2 id="title">Rankings</h2>
           <select id="year" aria-label="Ranking year"></select>
         </div>
         <button id="rules" class="link">How it works</button>
       </div>
       <div class="summary">
         <span id="count"></span>
+        <button type="button" class="link" id="manage" hidden>Remove my entry</button>
       </div>
       <div role="status" id="feedback" hidden><span id="failure"></span> <button class="link" id="retry">Try again</button></div>
-      <aside id="estimate" hidden aria-live="polite"><span></span><button type="button" class="link" id="estimate-card">Make card</button><button class="link" id="forget">Clear</button></aside>
-      <div id="empty" hidden>No entries yet. You can check your rank privately before you join.</div>
+      <div id="empty" hidden>No entries for this year yet.</div>
       <table id="results" hidden>
         <thead><tr><th scope="col">Rank</th><th scope="col">Builder</th><th scope="col" class="scale">Relative to #1</th><th scope="col">Tokens</th><th scope="col" class="export">Card</th></tr></thead>
         <tbody></tbody>
@@ -81,75 +57,30 @@
     <div class="dialog-head"><h2 id="card-title">Share card</h2><button class="close" aria-label="Close">×</button></div>
     <canvas id="card-canvas" aria-label="Builder Wrapped score card"></canvas>
     <div class="card-controls">
-      <input id="card-alias" maxlength="32" aria-label="Name on private card" placeholder="Display name" hidden>
       <button type="button" class="primary" id="download">Save PNG ↓</button>
       <a href="https://rook.build/wrapped/" rel="noreferrer">rook.build/wrapped</a>
     </div>
   </dialog>
   <dialog id="entry" aria-labelledby="entry-title">
-    <form id="form" autocomplete="off">
-      <div class="dialog-head">
-        <h2 id="entry-title">Check my rank</h2>
-        <button type="button" class="close" aria-label="Close">×</button>
-      </div>
-      <section id="scan">
-        <button type="button" id="pick" class="link">Import personal report</button>
-        <input hidden type="file" accept="application/json,.json" id="file">
-        <button type="button" id="sample" class="link" hidden>Try sample</button>
-        <p id="report-note"></p>
-        <code id="command"></code>
-      </section>
-      <div id="inputs">
-        <div class="input-title">
-          <label for="total" id="unit"></label>
-        <button type="button" id="toggleTools" class="link">Enter by tool</button>
-      </div>
-      <input type="text" inputmode="numeric" id="total" placeholder="0" maxlength="24" autofocus>
-      <div id="tools" hidden>
-        <label>Codex<input id="codex" inputmode="numeric" maxlength="24" placeholder="0"></label>
-        <label>Claude Code<input id="claudeCode" inputmode="numeric" maxlength="24" placeholder="0"></label>
-        <label>Cursor<input id="cursor" inputmode="numeric" maxlength="24" placeholder="0"></label>
-      </div>
-      </div>
-      <output id="projection" aria-live="polite"></output>
-      <fieldset>
-        <legend>Visibility</legend>
-        <div class="modes">
-          <label><input type="radio" name="mode" value="private" checked>Only me</label>
-          <label><input type="radio" name="mode" value="anonymous">Anonymous</label>
-          <label><input type="radio" name="mode" value="named">Show name</label>
-        </div>
-      </fieldset>
-      <label id="named" hidden>Display name
-        <input type="text" id="alias" maxlength="32" placeholder="Your chosen name">
-      </label>
-      <p id="description"></p>
-      <label class="check" id="confirm" hidden><input type="checkbox" id="consent"><span></span></label>
-      <p id="error" role="alert" hidden></p>
-      <button type="submit" id="save" class="primary">Compare privately</button>
-      <button type="button" id="remove" hidden>Delete my entry</button>
-    </form>
+    <div class="dialog-head">
+      <h2 id="entry-title">Remove browser entry</h2>
+      <button type="button" class="close" aria-label="Close">×</button>
+    </div>
+    <p id="remove-note"></p>
+    <label class="check"><input type="checkbox" id="consent">Remove my entry from these rankings.</label>
+    <p id="error" role="alert" hidden></p>
+    <button type="button" id="remove" disabled class="primary">Remove entry</button>
   </dialog>
   <dialog id="help" aria-labelledby="help-title">
     <div class="dialog-head"><h2 id="help-title">How it works</h2><button class="close" aria-label="Close">×</button></div>
-    <h3>Personal usage only</h3>
-    <p>Use your own coding records. Copy the prompt into your coding agent or run the CLI. Review the total before sharing. Exclude team usage.</p>
-    <p>Only personal scans can join. You can type a number or import an ordinary summary to compare privately. No personal records are scanned by this page.</p>
-    <p>We count recorded input and output tokens, including cached input once. Each row shows the UTC cutoff. Missing logs can undercount usage. Equal totals share a rank. Checksums catch accidental edits. Providers haven’t verified these scores.</p>
-    <h3>Generate a personal file</h3>
-    <pre id="howto"></pre>
-    <p>The CLI checks Codex, Claude Code, Antigravity, Kimi Code, Gemini CLI and OpenCode. Add Cursor CSV or other dated exports like DeepSeek. Your private HTML card includes daily use, models and milestones.</p>
-    <h3>Private by default</h3>
-    <p>Compare without posting. If you choose to join, only the cutoff date, your token total and a random alias or your chosen display name appear on the board. A distinctive total can still identify you.</p>
-    <p id="management"></p>
-    <div id="cli-management" hidden>
-      <h3>Published with the CLI?</h3>
-      <p>Only the same CLI installation can manage that entry. Publish again to update it. To remove it, run the command below.</p>
-      <pre id="withdraw"></pre>
-    </div>
-    <h3>Optional local import</h3>
-    <p>Use a small JSON file with annual totals. Omit tools you don’t use. No chat logs or prompts.</p>
-    <pre id="example"></pre>
+    <h3>Get your rank</h3>
+    <p>Paste the prompt into your coding agent. It runs Builder Wrapped on your device and compares your scan with public scores. Your total stays local until you agree to share.</p>
+    <h3>What counts</h3>
+    <p>Personal coding tokens for the selected UTC year. Count input, including cached input, and output once each. Skip estimates, missing usage, overlapping exports and team totals. Ties share a rank.</p>
+    <p>Coverage depends on the available records. Scores are self-reported. <a id="readme" target="_blank" rel="noopener noreferrer">Supported tools and rules ↗</a></p>
+    <h3>Choose what to share</h3>
+    <p>Your agent will ask about a photo and X or TikTok handles. Skip any of them. A public entry shows a name or random alias, token count and cutoff date. Only named entries can display an approved photo or handles. A distinctive total may identify you.</p>
+    <p>Your daily activity, model breakdown and logs stay on your device. Keep your original CLI profile to update or withdraw. Ask your agent to preview changes before confirming.</p>
   </dialog>
 </body>
 </html>

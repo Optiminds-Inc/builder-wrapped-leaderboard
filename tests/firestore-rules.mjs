@@ -42,6 +42,8 @@ const score = (name, anonymous = false) => ({
   name: s(name), anonymous: { booleanValue: anonymous },
   tokens: { integerValue: "10000" }, through: { timestampValue: day }
 });
+// Synthetic JPEG marker bytes only. Rules validate the transport encoding.
+const avatar = length => Buffer.concat([Buffer.from([255,216,255]), Buffer.alloc(length), Buffer.from([255,217])]).toString("base64");
 const owner = (id, profile, name) => ({ id: s(id), profile: s(profile), nameKey: s(name.toLowerCase()) });
 const put = (path, fields) => ({ update: { name: docs + "/" + base + path, fields } });
 const del = path => ({ delete: docs + "/" + base + path });
@@ -109,6 +111,25 @@ try {
   await check("public score", null, "scores/" + aid, 200);
   const result = await check("public leaderboard", null, "scores", 200);
   assert.deepEqual(Object.keys(result.documents[0].fields).sort(), ["anonymous", "name", "through", "tokens"]);
+  const updateProfile = fields => [put("scores/" + aid, { ...score("Rook"), ...fields })];
+  const profile = { x: s("a_1"), tiktok: s("example.name"), avatar: s(avatar(2)) };
+  for (const extra of [
+    { x: s("") }, { x: s("@rook") }, { x: s("a".repeat(16)) }, { x: s("x\n") }, { x: { integerValue: "33" } },
+    { tiktok: s("a") }, { tiktok: s("x".repeat(25)) }, { tiktok: s("a..b") }, { tiktok: s(".abc") },
+    { tiktok: s("abc.") }, { tiktok: s("https://tiktok.com/@abc") }, { tiktok: { nullValue: null } },
+    { avatar: s("https://example.org/face.jpg") }, { avatar: s("data:image/jpeg;base64," + avatar(2)) },
+    { avatar: s(avatar(12284)) }, { avatar: s("/9j/AAAA") }, { avatar: s("/9j//9k") },
+    { avatar: s("/9j/A/9k=") }, { avatar: s("/9j/<p>!/9k=") }, { avatar: { integerValue: "3" } },
+    { ...profile, email: s("user@example.org") }
+  ]) await check("invalid profile", a, updateProfile(extra));
+  for (const bytes of [12281,12282,12283]) {
+    await check("base64 boundary and padding", a, updateProfile({avatar: s(avatar(bytes))}), 200);
+  }
+  await check("add named profile", a, updateProfile(profile), 200);
+  assert.deepEqual((await check("public profile", null, "scores/" + aid, 200)).fields,
+    { ...score("Rook"), ...profile });
+  await check("another user cannot change profile", b, updateProfile({x: s("new")}));
+  await check("clear optional fields", a, updateProfile({}), 200);
   for (const path of ["owners", "owners/" + a, "profiles/" + ap, "names/rook", "profiles", "names"]) {
     await check("private read by another participant", b, path);
     await check("private read without auth", null, path);
@@ -127,6 +148,10 @@ try {
     del("names/rook"), put("names/" + alias.toLowerCase(), { uid: s(a) })
   ];
   await check("orphan old name", a, rename.filter((_, i) => i !== 2));
+  for (const key of Object.keys(profile)) {
+    const withField = put("scores/" + aid, { ...score(alias, true), [key]: profile[key] });
+    await check("deny profile on anonymous " + key, a, [withField, ...rename.slice(1)]);
+  }
   await check("switch to anonymous", a, rename, 200);
   await check("reuse released name", b, create(b, bid, bp, "Rook"), 200);
   const remove = leave(a, aid, ap, alias);

@@ -21,12 +21,29 @@ service cloud.firestore {
         return /databases/$(database)/documents/wrappedYears/$(year)/names/$(key);
       }
 
+      // Only bounded JPEG base64. The three suffixes encode FF D9 at each
+      // possible padding alignment. Actual decoding and re-encoding is local.
+      function validAvatar(avatar) {
+        return avatar is string && avatar.size() <= 16384 && avatar.size() % 4 == 0
+          && avatar.matches('/9j/[A-Za-z0-9+/]*([Pfv/]/Z|[DHLPTXbfjnrvz37/]/2Q==|/9k=)');
+      }
+
+      function validProfile(data) {
+        return data.anonymous
+          ? !data.keys().hasAny(['avatar', 'x', 'tiktok'])
+          : (!('avatar' in data) || validAvatar(data.avatar))
+            && (!('x' in data) || (data.x is string && data.x.matches('[A-Za-z0-9_]{1,15}')))
+            && (!('tiktok' in data) || (data.tiktok is string && data.tiktok.size() >= 2
+              && data.tiktok.size() <= 24 && data.tiktok.matches('[A-Za-z0-9_]+([.][A-Za-z0-9_]+)*')));
+      }
+
       function validScore(data) {
-        return data.keys().hasOnly(['name', 'anonymous', 'tokens', 'through'])
+        return data.keys().hasOnly(['name', 'anonymous', 'tokens', 'through', 'avatar', 'x', 'tiktok'])
           && data.name is string && data.name == data.name.trim()
           && data.name.matches('[\\p{L}\\p{N}_. -]{1,32}')
           && !(data.name in ['.', '..']) && !data.name.matches('__.*__')
           && data.anonymous is bool
+          && validProfile(data)
           && (data.anonymous
               ? data.name.matches('Anon-[0-9A-F]{8}')
               : !data.name.lower().matches('anon-.*'))

@@ -18,6 +18,7 @@ def main():
     actions.add_argument("--scan", action="store_true", help="Read your local usage; no upload")
     actions.add_argument("--list-sources", action="store_true", help="List recognized local sources without opening usage records")
     actions.add_argument("--top", type=int, metavar="YEAR", help="Print all tied leaders and exit")
+    actions.add_argument("--rank", type=Path, metavar="REPORT", help="Compare a personal report privately with the public board")
     actions.add_argument("--publish", type=Path, metavar="REPORT", help="Preview a personal report for rook.build")
     actions.add_argument("--withdraw", type=int, metavar="YEAR", help="Preview withdrawal of this CLI's public score")
     public = parser.add_argument_group("optional sharing")
@@ -25,6 +26,14 @@ def main():
     choices.add_argument("--name", help="Public display name for --publish")
     choices.add_argument("--anonymous", action="store_true", help="Use a random display name for --publish")
     public.add_argument("--confirm", action="store_true", help="Authorize public sharing of your own score or removal")
+    profile = parser.add_argument_group(
+        "optional profile",
+        "Private with --scan --card. Public with --publish --name --confirm. "
+        "Each publish replaces previous profile fields. Anonymous entries cannot include them.")
+    profile.add_argument("--avatar", type=Path, metavar="FILE",
+                         help="Local JPEG, PNG or WebP. Requires Pillow. Only a 160px thumbnail is used.")
+    profile.add_argument("--x", metavar="HANDLE", help="X handle, with or without @")
+    profile.add_argument("--tiktok", metavar="HANDLE", help="TikTok handle, with or without @")
     group = parser.add_argument_group("personal scan")
     group.add_argument("--year", type=int, help="UTC calendar year (default: current)")
     group.add_argument("--through", type=date.fromisoformat, help="Last UTC day, YYYY-MM-DD")
@@ -47,6 +56,9 @@ def main():
         parser.error("Use --name or --anonymous with --publish.")
     if args.confirm and args.publish is None and args.withdraw is None:
         parser.error("Use --confirm only with --publish or --withdraw.")
+    if any(value is not None for value in (args.avatar, args.x, args.tiktok)):
+        if not ((args.scan and args.card) or (args.publish and args.name)):
+            parser.error("Use --avatar, --x or --tiktok only with --scan --card or --publish --name.")
     db = args.db.expanduser()
     if args.scan:
         try:
@@ -67,6 +79,16 @@ def main():
         labels = [LABELS[k] for k in discover()]
         print("Detected local sources: " + (", ".join(labels) or "none"))
         print("Provide personal Cursor CSVs or other coding usage exports separately.")
+        return
+    if args.rank is not None:
+        from .publish import read_report
+        from .ranking import show_rank
+        try:
+            show_rank(read_report(args.rank, HOME))
+        except (OSError, UnicodeError):
+            parser.error("Cannot access the report or board. Check your local CLI profile and connection.")
+        except ValueError as error:
+            parser.error(str(error))
         return
     if args.publish is not None or args.withdraw is not None:
         from .publish import run

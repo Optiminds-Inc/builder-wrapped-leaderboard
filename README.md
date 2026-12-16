@@ -6,7 +6,7 @@ See a year of AI coding usage, make an offline card and decide whether to share 
 
 ## Start with a private scan
 
-On the leaderboard, select **Copy AI prompt** and paste it into your coding agent. Or run the CLI locally with Git and Python 3.10+. No provider keys or login are required.
+On the leaderboard, select **Copy AI prompt to get your rank** and paste it into your coding agent. Or run the CLI locally with Git and Python 3.10+. No provider keys or login are required.
 
 ```sh
 git clone https://github.com/Optiminds-Inc/builder-wrapped-leaderboard.git
@@ -23,8 +23,8 @@ python3 -m leaderboard --scan --year 2026 \
   --card my-2026.html --card-name "Rook" --out my-2026.json
 ```
 
-- Open **my-2026.html** locally. Switch between monthly bars, daily usage and a calendar heatmap, inspect tools and model families, and see active days, longest streak and peak day. Missing or unrecognized models appear as **Unknown**. Their tokens still count. The calendar shades group active dates by relative usage, with the peak day outlined. Expand Milestones to find the first UTC day reaching each power of ten from 1,000 tokens. Edit the card name and choose **Save PNG**. Review the visible details before sharing an image.
-- Keep **my-2026.json** for rank comparison or optional publication. It contains a format version, year, UTC cutoff, token total, yearly profile ID and checksum. The card name, daily activity, tools and models stay out of this report.
+- Open **my-2026.html** locally. Switch between monthly bars, daily usage and a calendar heatmap, inspect tools and model families, and see active days, longest streak and peak day. Missing or unrecognized models appear as **Unknown**. Their tokens still count. The calendar shades group active dates by relative usage, with the peak day outlined. Expand Milestones to find the first UTC day reaching each power of ten from 1,000 tokens. Set the card name when scanning and choose **Save PNG**. The QR links to the leaderboard and carries no personal data. Review the visible details before sharing an image.
+- Keep **my-2026.json** for rank comparison or optional publication. It contains a format version, year, UTC cutoff, token total, yearly profile ID and checksum. The card name, avatar, social handles, daily activity, tools and models stay out of this report.
 
 Both outputs are optional. Use `--scan` alone to print totals for the current UTC year. Add `--through YYYY-MM-DD` for an inclusive cutoff. The default is today or December 31 for a past year. Scans stay local and never overwrite existing exports.
 
@@ -67,18 +67,21 @@ Readers deduplicate within each source. Stable request IDs also match across `--
 
 ## Compare or publish
 
-Choose the same year on the [leaderboard](https://rook.build/wrapped/). Enter a total for a private estimate or choose **Import report → Import personal report** and select **my-2026.json**. A typed total or [ordinary summary](examples/usage-2026.json) supports private comparison only. Estimates stay in the tab. Select **Make card** to save a simple score image without a daily breakdown.
+Copy the prompt into Codex, Claude Code, Antigravity or another coding agent. The agent asks once for a display name, a local photo and X or TikTok handles. Skip any of these. The agent follows an honor pledge to use personal records, avoid duplicates and disclose missing data. The website has no manual score field, file upload or score submission. It displays public results and lets visitors save individual cards.
 
-To join, choose one method per year. Your name or random alias, total and cutoff become public. A distinctive score can identify you.
+**Private rank** — Run `python3 -m leaderboard --rank my-2026.json`. The CLI validates the report against its local profile and reads the public token totals for that year. The comparison runs locally. The projected rank is one plus the number of public scores strictly above the scan.
 
-- **Browser** — Choose **Anonymous** or **Show name**, confirm the scan is yours and submit. Use **My entry** in the original browser to update or delete it. Clearing site data can leave an entry online without management access.
-- **CLI** — Preview a nickname or replace `--name "Rook"` with `--anonymous` for a random alias.
+**Optional profile** — Add `--avatar FILE`, `--x HANDLE` or `--tiktok HANDLE` to a scan with `--card` for local display. Use bare handles or a leading @. Use a single still JPEG, PNG or WebP photo up to 8 MiB and 16 megapixels. Only `--avatar` needs [Pillow](https://pypi.org/project/pillow/), which you can install in a virtual environment with `python3 -m pip install --upgrade Pillow`. It creates a centered 160×160 JPEG thumbnail without metadata. The original photo stays local.
+
+**Public entry** — Preview the public fields from the same CLI profile. For example, to share a chosen display name and an optional photo and X handle, run
 
 ```sh
-python3 -m leaderboard --publish my-2026.json --name "Rook"
+python3 -m leaderboard --publish my-2026.json --name "Example" --avatar portrait.jpg --x example
 ```
 
-Only after approving the name, total, date and publication, repeat the command with `--confirm`. An agent should wait for your explicit choice. To rename or update the entry, republish from the same profile. Preview removal with `python3 -m leaderboard --withdraw 2026` and add `--confirm` to remove it.
+A named entry publishes only the profile options included on the publish command. An anonymous entry uses `--anonymous` in place of `--name` and cannot include a photo or handles. The alias, UTC cutoff and token total are always public after sharing. A distinctive total can identify you.
+
+Only repeat the preview with `--confirm` after explicitly approving all public fields. Repeating a publish replaces the previous profile, clearing omitted fields. Use `python3 -m leaderboard --withdraw 2026` to preview removal and add `--confirm` to remove it. Legacy browser entries can still be removed in the original browser. Agents should never publish, replace or remove an entry without explicit approval.
 
 Keep `profile.key` and `identity-YYYY.json` private in `~/.local/share/builder-wrapped/`. Losing the CLI identity can prevent updates or removal. Public submissions leave your logs, prompts and card on your computer. No background uploads run.
 
