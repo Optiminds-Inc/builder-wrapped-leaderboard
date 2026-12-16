@@ -28,17 +28,30 @@ service cloud.firestore {
           && avatar.matches('/9j/[A-Za-z0-9+/]*([Pfv/]/Z|[DHLPTXbfjnrvz37/]/2Q==|/9k=)');
       }
 
+      // Optional public UTC aggregates. The CLI and reader both check the
+      // dates and all three sums. The database accepts only the bounded wire format.
+      function validDetails(value) {
+        let n = '[1-9][0-9]{0,15}';
+        let day = '"' + year + '-[01][0-9]-[0-3][0-9]":' + n;
+        let item = '\\["[a-zA-Z0-9][a-zA-Z0-9. _+-]{0,39}",' + n + '\\]';
+        let group = '\\[' + item + '(,' + item + '){0,3}\\]';
+        return value is string && value.size() <= 14000
+          && value.matches('[{]"days":[{]' + day + '(,' + day + ')*[}],"tools":' + group + ',"models":' + group + '[}]');
+      }
+
+
       function validProfile(data) {
         return data.anonymous
-          ? !data.keys().hasAny(['avatar', 'x', 'tiktok'])
-          : (!('avatar' in data) || validAvatar(data.avatar))
+          ? !data.keys().hasAny(['avatar', 'x', 'tiktok', 'details'])
+          : (!('details' in data) || validDetails(data.details))
+            && (!('avatar' in data) || validAvatar(data.avatar))
             && (!('x' in data) || (data.x is string && data.x.matches('[A-Za-z0-9_]{1,15}')))
             && (!('tiktok' in data) || (data.tiktok is string && data.tiktok.size() >= 2
               && data.tiktok.size() <= 24 && data.tiktok.matches('[A-Za-z0-9_]+([.][A-Za-z0-9_]+)*')));
       }
 
       function validScore(data) {
-        return data.keys().hasOnly(['name', 'anonymous', 'tokens', 'through', 'avatar', 'x', 'tiktok'])
+        return data.keys().hasOnly(['name', 'anonymous', 'tokens', 'through', 'avatar', 'x', 'tiktok', 'details'])
           && data.name is string && data.name == data.name.trim()
           && data.name.matches('[\\p{L}\\p{N}_. -]{1,32}')
           && !(data.name in ['.', '..']) && !data.name.matches('__.*__')

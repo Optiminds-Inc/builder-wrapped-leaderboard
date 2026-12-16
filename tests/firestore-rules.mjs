@@ -112,7 +112,15 @@ try {
   const result = await check("public leaderboard", null, "scores", 200);
   assert.deepEqual(Object.keys(result.documents[0].fields).sort(), ["anonymous", "name", "through", "tokens"]);
   const updateProfile = fields => [put("scores/" + aid, { ...score("Rook"), ...fields })];
-  const profile = { x: s("a_1"), tiktok: s("example.name"), avatar: s(avatar(2)) };
+  const breakdown = {days: {"2024-05-01": 6000, "2024-05-12": 4000}, tools: [["Codex",10000]], models:[["GPT-5.2",7500],["Other",2500]]};
+  const details = s(JSON.stringify(breakdown));
+  await check("named aggregate data", a, updateProfile({details}), 200);
+  for(const invalid of ["", "{}", "x".repeat(14001), JSON.stringify({...breakdown, sources:["private"]}),
+      JSON.stringify({...breakdown,days:{"2023-01-01":10000}}),
+      JSON.stringify({...breakdown,tools:[["<script>",10000]]})]){
+    await check("invalid aggregate data", a, updateProfile({details:s(invalid)}));
+  }
+  const profile = { details, x: s("a_1"), tiktok: s("example.name"), avatar: s(avatar(2)) };
   for (const extra of [
     { x: s("") }, { x: s("@rook") }, { x: s("a".repeat(16)) }, { x: s("x\n") }, { x: { integerValue: "33" } },
     { tiktok: s("a") }, { tiktok: s("x".repeat(25)) }, { tiktok: s("a..b") }, { tiktok: s(".abc") },

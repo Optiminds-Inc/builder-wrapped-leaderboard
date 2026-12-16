@@ -5,11 +5,10 @@ const offline = location.protocol === "file:";
 const demo = offline || new URLSearchParams(location.search).has("demo");
 const hosted = document.documentElement.hasAttribute("data-hosted");
 const publicBoard = hosted && !demo;
-const current = new Date().getUTCFullYear();
+const year = new Date().getUTCFullYear();
 const fmt = n => n.toLocaleString("en-US");
-let year = current;
 let rows = [];
-const cutoff = () => year === current ? new Date().toISOString().slice(0, 10) : year + "-12-31";
+let refreshing;
 const cta = "Copy AI prompt to get your rank";
 const aiPrompt = () => `Get my ${year} AI coding rank and make my Builder Wrapped card. Use the open-source CLI from ${$("repo").href} locally with Git and Python 3.10+. Review the code first.
 
@@ -21,7 +20,7 @@ I will count only my user's recorded personal AI coding usage for ${year} in UTC
 1. Run python3 -m leaderboard --list-sources. Include eligible Codex, Claude Code, Antigravity, Kimi Code, Gemini CLI and OpenCode records. For separate, dated personal coding exports I provide, use --auto plus --cursor FILE.csv or --usage DeepSeek=FILE.jsonl as appropriate. Avoid --auto if it could include unapproved accounts.
 2. Run python3 -m leaderboard --scan --year ${year} --out my-${year}.json --card my-${year}.html with the selected sources. Add only the optional --card-name NAME, --avatar FILE, --x HANDLE and --tiktok HANDLE I selected. Pass every supplied value as one literal argument without shell interpolation. Use a local still JPEG, PNG or WebP. If Pillow is missing, offer an isolated environment or continue without a photo. Use fresh file names if needed.
 3. Run python3 -m leaderboard --rank my-${year}.json. This reads public scores and compares locally. Show my rank, total, UTC cutoff, included and omitted sources, models, monthly use and peak day. Give me the local card. If ranking fails, report it without guessing.
-4. Keep everything private by default. Ask whether to publish under a name or random alias at https://rook.build/wrapped/. Preview with python3 -m leaderboard --publish my-${year}.json --name NAME and only the profile flags I want public. For an alias use --anonymous alone instead of --name and omit all profile flags. Each publish replaces prior profile fields. Show the exact number, date, name choice, photo and handles to be made public. Wait for my explicit approval before repeating that same command with --confirm. Keep my CLI identity for future updates or withdrawal.`;
+4. Keep everything private by default. Ask whether to publish under a name or random alias at https://rook.build/wrapped/. Preview with python3 -m leaderboard --publish my-${year}.json --name NAME and only the profile flags I want public. For an alias use --anonymous alone instead of --name and omit all profile flags. For a named entry ask separately whether to share the activity card. Default to rank only. Explain that anyone could download exact daily UTC counts, tool and model totals, and derive activity dates, streaks and peaks. Only if I opt in, add --share-details my-${year}.html to the preview. Show the activity card and the public breakdown before asking for confirmation. Never upload either report file. Each publish replaces prior profile fields and clears any omitted details. Show the exact number, date, name choice, photo and handles to be made public. Wait for my explicit approval before repeating that same command with --confirm. Keep my CLI identity for future updates or withdrawal.`;
 let saving = false;
 const mine = () => rows.find(row => row.mine);
 
@@ -44,13 +43,11 @@ function demoBoard() {
       ["Jo Park", 382710244], ["Nadia", 382710244], ["nico", 97239800],
       ["Arden", 56080242], ["Lin", 8100469], ["Milo", 3216190]
     ];
-  const offset = current - year;
-  return entries.map((item, i) => {
-      const name = entries[(i + offset) % entries.length][0];
-      const tokens = Math.round(item[1] / (1 + offset));
-      const rank = 1 + entries.filter(([, count]) => count > item[1]).length;
-      return { name, through: cutoff(), tokens, rank, anonymous: name.startsWith("Anon-"), mine: false };
-  });
+  const through = new Date().toISOString().slice(0, 10);
+  return entries.map(([name, tokens]) => ({
+    name, through, tokens, rank: 1 + entries.filter(([, count]) => count > tokens).length,
+    anonymous: name.startsWith("Anon-"), mine: false
+  }));
 }
 
 async function board(method = "GET", body) {
@@ -112,13 +109,12 @@ function emblem(name) {
 function draw() {
   const top = rows[0];
   $("manage").hidden = !mine();
-  $("count").textContent = rows.length + (rows.length === 1 ? " builder" : " builders");
   $("empty").hidden = !!rows.length;
   $("results").hidden = !rows.length;
   const tbody = $("results").tBodies[0];
   tbody.replaceChildren();
   const batch = document.createDocumentFragment();
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const tr = element("tr");
     tr.classList.toggle("mine", row.mine);
     tr.classList.toggle("winner", row.rank === 1);
@@ -165,8 +161,16 @@ function draw() {
     amount.append(stamp);
     const action = element("td", null, "export");
     const card = element("button", "↗", "card-button");
-    card.setAttribute("aria-label", "Share card for " + row.name);
-    card.onclick = () => showShare(row);
+    card.setAttribute("aria-label", "View " + row.name + "’s public card");
+    card.setAttribute("aria-haspopup", "dialog");
+    card.setAttribute("aria-controls", "share");
+    // Keep the native button as the keyboard target and the table semantics intact.
+    tr.onclick = event => {
+      if (event.defaultPrevented || event.target.closest("a")) return;
+      if (!card.contains(event.target) && window.getSelection()?.isCollapsed === false) return;
+      card.focus({ preventScroll: true });
+      showShare(row, index);
+    };
     action.append(card);
     tr.append(element("td", row.rank), person, scale, amount, action);
     batch.append(tr);
@@ -174,25 +178,48 @@ function draw() {
   tbody.append(batch);
 }
 
-async function loadYear() {
-  year = Number($("year").value);
-  $("year").disabled = true;
-  $("feedback").hidden = true;
-  $("results").hidden = $("empty").hidden = $("manage").hidden = true;
-  $("count").textContent = "Loading…";
-  $("eyebrow").textContent = year + (demo ? "   /   Sample scores" : "   /   Personal tokens");
-  $("prompt").textContent = aiPrompt();
-  $("copy-prompt").textContent = cta;
+async function identifyOwner(active) {
+  if (!publicBoard || !window.WrappedCloud?.identify) return;
   try {
-    rows = await board();
+    const own = await window.WrappedCloud.identify(year, active);
+    if (rows !== active || !own) return;
+    own.mine = true;
     draw();
+  } catch {
+    if (rows !== active) return;
+    $("failure").textContent = "Couldn’t check this browser’s entry.";
+    $("feedback").hidden = false;
+  }
+}
+
+async function loadBoard() {
+  $("feedback").hidden = true;
+  const cached = publicBoard && window.WrappedCloud?.cached?.(year);
+  rows = cached || [];
+  if (cached) {
+    draw();
+  } else {
+    $("results").tBodies[0].replaceChildren();
+    $("results").hidden = false;
+    $("empty").hidden = $("manage").hidden = true;
+  }
+  $("results").setAttribute("aria-busy", "true");
+  try {
+    refreshing = board();
+    rows = await refreshing;
+    if (!cached || JSON.stringify(rows) !== JSON.stringify(cached)) {
+      if ($("share").open) $("share").close();
+      draw();
+    }
+    identifyOwner(rows);
   } catch (error) {
-    rows = [];
-    $("count").textContent = "Unavailable";
-    $("failure").textContent = publicBoard ? error.message : "Couldn’t load the local board.";
+    if (!cached) $("results").hidden = true;
+    $("failure").textContent = publicBoard
+      ? (cached ? "Showing saved results. " : "") + error.message
+      : "Couldn’t load the local board.";
     $("feedback").hidden = false;
   } finally {
-    $("year").disabled = false;
+    $("results").removeAttribute("aria-busy");
   }
 }
 
@@ -212,6 +239,7 @@ $("remove").onclick = async () => {
   $("entry").inert = true;
   try {
     rows = await board("DELETE", { year });
+    refreshing = Promise.resolve(rows);
     draw();
     $("entry").close();
   } catch (error) {
@@ -223,20 +251,271 @@ $("remove").onclick = async () => {
 };
 
 let preview = 0;
-async function showShare(row) {
+let activeCard, renderedFile;
+const dots = Array.from($("card-nav").querySelectorAll("button"));
+const views = dots.map(button => button.dataset.view);
+const cardLabels = Object.fromEntries(dots.map(button => [button.dataset.view, button.getAttribute("aria-label")]));
+const actions = Array.from($("share").querySelectorAll(".card-controls button"));
+
+function shareMessage(text = "") {
+  message("share-status", text);
+  $("share-options").hidden = true;
+}
+function setReady(ready) {
+  for (const button of actions) button.disabled = !ready;
+}
+function renderCard() {
+  const { score, image, details, view } = activeCard;
   const ticket = ++preview;
   const canvas = $("card-canvas");
-  canvas.width = 1200;
-  canvas.height = 1160;
-  $("download").disabled = true;
-  $("share").showModal();
-  const image = await WrappedCard.photo(row);
-  if (ticket !== preview || !$("share").open) return;
-  WrappedCard.paint(canvas, { ...row, year, demo }, "month", image);
-  $("download").disabled = false;
+  renderedFile = null;
+  setReady(false);
+  shareMessage();
+  if (details) {
+    for (const button of dots) button.setAttribute("aria-current", String(button.dataset.view === view));
+    $("card-position").textContent = cardLabels[view] + ", " + (views.indexOf(view) + 1) + " of " + views.length;
+  }
+  const summary = view === "total";
+  $("share").classList.toggle("details", !!details);
+  canvas.setAttribute("aria-label", score.name + ", " + fmt(score.tokens) + " tokens through " +
+    score.through + " UTC, " + cardLabels[view]);
+  WrappedCard.paint(canvas, summary ? score : {...score, ...details}, view, image);
+  setReady(true);
+  // Prepare the PNG without blocking interaction. Never reuse a stale view.
+  canvas.toBlob(blob => {
+    if (blob && ticket === preview && !renderedFile && $("share")?.open) {
+      renderedFile = pngFile(blob, view);
+    }
+  }, "image/png");
 }
-$("download").onclick = () => WrappedCard.download($("card-canvas"), year);
-$("retry").onclick = loadYear;
+function pngFile(bytes, view) {
+  return new File([bytes], "builder-wrapped-" + year + "-" + view + ".png", {type:"image/png"});
+}
+function currentFile() {
+  if (!activeCard || !$("share").open) return null;
+  // If the user acts before toBlob finishes, preserve the share gesture.
+  if (!renderedFile) {
+    const url = $("card-canvas").toDataURL("image/png");
+    const data = atob(url.slice(url.indexOf(",") + 1));
+    const bytes = Uint8Array.from(data, c => c.charCodeAt(0));
+    renderedFile = pngFile(bytes, activeCard.view);
+  }
+  return renderedFile;
+}
+
+// Fictional examples only ever appear on the explicitly marked demo board.
+function sampleActivity({through, tokens, rank}) {
+  const days = {};
+  const weights = [];
+  for (let ms = Date.UTC(year, 0, 1); ms <= Date.parse(through); ms += 86400000) {
+    const weight = (ms / 86400000 * 37 + rank) % 107;
+    if (weight >= 28 || !weights.length) weights.push([new Date(ms).toISOString().slice(0, 10), weight + 1]);
+  }
+  const sum = weights.reduce((n, [, w]) => n + w, 0);
+  let left = tokens;
+  for (const [date, w] of weights) {
+    days[date] = Math.floor(tokens * w / sum);
+    left -= days[date];
+  }
+  days[weights[0][0]] += left;
+  const split = Math.round(tokens * .62);
+  return {days, tools:[["Claude Code",split],["Codex",tokens-split]],
+    models:[["Claude Sonnet",split],["GPT",tokens-split]]};
+}
+
+async function publicDetails(row, index) {
+  if (row.anonymous) return null;
+  if (demo) return sampleActivity(row);
+  if (!publicBoard || !window.WrappedCloud?.details) return null;
+  // A cached row lacks a document reference. Use its position only if the
+  // refreshed list still matches. A changed list dismisses the old dialog.
+  const live = (await refreshing)[index];
+  if (live && live.name === row.name && live.through === row.through && live.tokens === row.tokens) {
+    return window.WrappedCloud.details(live);
+  }
+  return null;
+}
+
+async function showShare(row, index) {
+  const ticket = ++preview;
+  const canvas = $("card-canvas");
+  const { name, anonymous, rank, through, tokens } = row;
+  const score = { year, demo, name, anonymous, rank, through, tokens };
+  if (!anonymous) Object.assign(score, { avatar: row.avatar, x: row.x, tiktok: row.tiktok });
+  $("card-title").textContent = "#" + rank + " · " + name;
+  $("card-nav").hidden = true;
+  $("share").classList.remove("details");
+  renderedFile = activeCard = null;
+  setReady(false);
+  shareMessage();
+  $("share").showModal();
+  let failed = false;
+  const pending = publicDetails(row, index).catch(() => { failed = true; return null; });
+  const image = await WrappedCard.photo(score);
+  if (ticket !== preview || !$("share").open) return;
+  canvas.setAttribute("aria-label", name + ", " + fmt(tokens) + " tokens through " + through + " UTC");
+  WrappedCard.paint(canvas, score, "total", image);
+  const details = await pending;
+  if (ticket !== preview || !$("share").open) return;
+  activeCard = {score, image, details, view: details ? "calendar" : "total"};
+  $("card-nav").hidden = !details;
+  renderCard();
+  if (failed) shareMessage("Showing rank only. Reopen the card to retry loading activity.");
+}
+$("share").addEventListener("close", () => {
+  if (!$("share") || $("share").open) return;
+  preview++;
+  endDrag();
+  activeCard = renderedFile = null;
+  $("card-canvas").width = 1200;
+});
+function stepCard(offset) {
+  if (!activeCard?.details || !$("share").open || !offset) return;
+  const index = (views.indexOf(activeCard.view) + offset + views.length) % views.length;
+  activeCard.view = views[index];
+  renderCard();
+  if (dots.includes(document.activeElement)) dots[index].focus({preventScroll:true});
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    canvas.animate([{transform:"translateX(" + (Math.sign(offset) * 24) + "px)", opacity:.75},
+      {transform:"translateX(0)", opacity:1}], {duration:160, easing:"ease-out"});
+  }
+}
+dots.forEach((button, index) => {
+  button.onclick = () => stepCard(index - views.indexOf(activeCard?.view));
+});
+$("share").addEventListener("keydown", event => {
+  if (!activeCard?.details || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  stepCard(event.key === "ArrowLeft" ? -1 : 1);
+});
+
+// Capture the pointer only on the image. Vertical scrolling and pinch zoom
+// remain native, and a cancelled gesture must never switch the shared PNG.
+const canvas = $("card-canvas");
+let swipe;
+function endDrag() {
+  swipe = null;
+  canvas.style.removeProperty("transform");
+}
+canvas.addEventListener("pointerdown", event => {
+  if (!activeCard?.details || !event.isPrimary || event.button !== 0) return endDrag();
+  swipe = {id:event.pointerId, x:event.clientX, y:event.clientY, ticket:preview};
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener("pointermove", event => {
+  if (event.pointerId !== swipe?.id) return;
+  const dx = event.clientX - swipe.x;
+  if (Math.abs(dx) > Math.abs(event.clientY - swipe.y)) {
+    canvas.style.transform = "translateX(" + Math.max(-40, Math.min(40, dx * .4)) + "px)";
+  }
+});
+canvas.addEventListener("lostpointercapture", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("pointerup", event => {
+  if (event.pointerId !== swipe?.id) return;
+  const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
+  const sameCard = preview === swipe.ticket;
+  endDrag();
+  if (sameCard && Math.abs(dx) >= 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) stepCard(dx < 0 ? 1 : -1);
+});
+
+function downloadCard() {
+  if (!currentFile()) return;
+  const a = element("a");
+  a.href = URL.createObjectURL(renderedFile);
+  a.download = renderedFile.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+async function copyPNG(file) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({"image/png":file})]);
+    return true;
+  } catch { return false; }
+}
+function nativeImage(file) {
+  try { return !!navigator.share && !!navigator.canShare?.({files:[file]}); }
+  catch { return false; }
+}
+function composeURL(platform, score) {
+  const name = demo ? "Demo" : score.name;
+  const caption = name + " · #" + score.rank + " on the " + score.year +
+    " AI Coding Leaderboard. " + fmt(score.tokens) + " tokens through " + score.through + ".";
+  const page = new URL(WrappedCard.board);
+  if (demo) page.searchParams.set("demo","1");
+  page.searchParams.set("utm_source",platform);
+  page.searchParams.set("utm_medium","social");
+  page.searchParams.set("utm_campaign","wrapped");
+  const url = new URL({
+    x: "https://x.com/intent/tweet", bluesky:"https://bsky.app/intent/compose",
+    threads:"https://www.threads.com/intent/post", linkedin:"https://www.linkedin.com/sharing/share-offsite/"
+  }[platform]);
+  if (platform === "linkedin") url.searchParams.set("url", page.href);
+  else url.searchParams.set("text", caption + "\n\n" + page.href);
+  return url.href;
+}
+function openComposer(href, label) {
+  const popup = window.open("about:blank", "_blank");
+  if (popup) {
+    popup.opener = null;
+    popup.location.replace(href);
+  } else {
+    const link = element("a", "Open " + label + " ↗");
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    $("share-status").append(" ",link);
+  }
+}
+async function shareCard(platform) {
+  const file = currentFile();
+  if (!file) return;
+  const score = activeCard.score;
+  const label = {x:"X",tiktok:"TikTok",more:"",bluesky:"Bluesky",threads:"Threads",linkedin:"LinkedIn"}[platform];
+  shareMessage();
+  if (["x", "tiktok", "more"].includes(platform) && nativeImage(file)) {
+    shareMessage(label ? "Choose " + label + " in the share sheet." : "Choose an app to share this image.");
+    try {
+      await navigator.share({files:[file]});
+      if (file === renderedFile) shareMessage();
+      return;
+    } catch (error) {
+      if (file !== renderedFile) return;
+      if (error?.name === "AbortError") { shareMessage(); return; }
+      // A rejected file handoff must never trigger a post on the user's behalf.
+      shareMessage("Image sharing is unavailable here. Copy or download this card instead.");
+      return;
+    }
+  }
+  if (platform === "more") {
+    $("share-options").hidden = false;
+    return;
+  }
+  if (platform === "tiktok") {
+    downloadCard();
+    shareMessage("PNG saved. For a photo post, open TikTok on your phone and choose + → Upload → Photos.");
+    openComposer("https://www.tiktok.com/upload", label);
+    return;
+  }
+  const copied = await copyPNG(file);
+  if (file !== renderedFile) return;
+  if (!copied) downloadCard();
+  shareMessage(copied ? "Image copied. Paste it into your " + label + " post." :
+    "Attach the downloaded PNG to your " + label + " post.");
+  openComposer(composeURL(platform, score), label);
+}
+$("download").onclick = downloadCard;
+$("copy-image").onclick = async () => {
+  const file = currentFile();
+  const copied = await copyPNG(file);
+  if (file === renderedFile) shareMessage(copied ? "Image copied." : "Couldn’t copy the image. Use download instead.");
+};
+for (const name of ["x","tiktok","more","bluesky","threads","linkedin"]) {
+  $("share-" + name).onclick = () => shareCard(name);
+}
+
+$("retry").onclick = loadBoard;
 function reveal(open) {
   $("prompt").hidden = !open;
   $("review").setAttribute("aria-expanded", String(open));
@@ -271,10 +550,10 @@ $("readme").href = $("repo").href + "#readme";
 $("seal").innerHTML = engraving();
 if (!offline) {
   $("switch").hidden = false;
-  $("switch").textContent = demo ? "Back to rankings" : "Try demo";
+  $("switch").textContent = demo ? "Live board" : "Try demo";
   $("switch").href = location.pathname + (demo ? "" : "?demo");
 }
-$("notice").textContent = demo ? "Fictional entries" : "Self-reported · Opt-in only · UTC";
-for (let y = current; y >= 2020; y--) $("year").add(new Option(y, y));
-$("year").onchange = loadYear;
-loadYear();
+$("sample").hidden = !demo;
+$("results").setAttribute("aria-label", (demo ? "Sample" : year) + " AI coding rankings");
+$("prompt").textContent = aiPrompt();
+loadBoard();

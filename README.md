@@ -79,9 +79,13 @@ Copy the prompt into Codex, Claude Code, Antigravity or another coding agent. Th
 python3 -m leaderboard --publish my-2026.json --name "Example" --avatar portrait.jpg --x example
 ```
 
-A named entry publishes only the profile options included on the publish command. An anonymous entry uses `--anonymous` in place of `--name` and cannot include a photo or handles. The alias, UTC cutoff and token total are always public after sharing. A distinctive total can identify you.
+A named entry publishes only the profile options included on the publish command. An anonymous entry uses `--anonymous` in place of `--name` and cannot include a photo, handles or activity. The alias, UTC cutoff and token total are always public after sharing. A distinctive total can identify you.
 
-Only repeat the preview with `--confirm` after explicitly approving all public fields. Repeating a publish replaces the previous profile, clearing omitted fields. Use `python3 -m leaderboard --withdraw 2026` to preview removal and add `--confirm` to remove it. Legacy browser entries can still be removed in the original browser. Agents should never publish, replace or remove an entry without explicit approval.
+Named participants can optionally preview an activity card with `python3 -m leaderboard --publish my-2026.json --name "Example" --share-details my-2026.html`. Use the matching local HTML and JSON from the same scan. This publishes exact UTC daily counts and up to four groups each for tools and models, including Other when needed. Anyone can download these totals and infer work patterns. The HTML and raw records stay local. Omit the flag to keep activity private.
+
+Open a row to see the shared card. Use the dots below the image, drag or swipe horizontally, or press the arrow keys to move between Activity, Monthly, Daily and Rank. Rank shows only the summary. The public ranking list and its short-lived cache exclude the breakdown. It is requested separately when a card opens. Download or copy the current PNG, or use the device share sheet to choose an app. Desktop composers can require pasting the image or attaching the download yourself.
+
+Only repeat the preview with `--confirm` after explicitly approving all public fields. Repeating a publish replaces the previous profile, clearing omitted fields including public activity. Use `python3 -m leaderboard --withdraw 2026` to preview removal and add `--confirm` to remove it. Legacy browser entries can still be removed in the original browser. Agents should never publish, replace or remove an entry without explicit approval.
 
 Keep `profile.key` and `identity-YYYY.json` private in `~/.local/share/builder-wrapped/`. Losing the CLI identity can prevent updates or removal. Public submissions leave your logs, prompts and card on your computer. No background uploads run.
 
@@ -98,7 +102,7 @@ Tests use synthetic data. The CLI runs without Node or Firebase. Keep personal e
 
 ## Hosting the public board
 
-The public board reads one year's entries from Firestore per refresh. Publishing uses anonymous Firebase Authentication. Private records link the owner to a score ID, a yearly profile hash and a name claim. Withdrawal deletes the score and its claims. The authentication identity remains available for reuse. The demo never contacts Firebase.
+The public board starts a read of the current UTC year from Firestore while the page is loading. It can display a cached public ranking for up to one minute while refreshing. Only browsers with a previous web publisher’s local identity need the separate owner SDK for withdrawals. Publishing uses anonymous Firebase Authentication. Private records link the owner to a score ID, a yearly profile hash and a name claim. Withdrawal deletes the score and its claims. The authentication identity remains available for reuse. The demo never contacts Firebase.
 
 Use Node 20+ and an isolated Firebase project with Anonymous Authentication and a default Firestore database. Review [the rules](firebase/firestore.rules) before deploying. Merge them with existing rules if you share a database.
 

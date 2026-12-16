@@ -26,6 +26,9 @@ def main():
     choices.add_argument("--name", help="Public display name for --publish")
     choices.add_argument("--anonymous", action="store_true", help="Use a random display name for --publish")
     public.add_argument("--confirm", action="store_true", help="Authorize public sharing of your own score or removal")
+    public.add_argument("--share-details", type=Path, metavar="FILE.html",
+                        help="With --publish --name, share UTC daily totals and tool/model breakdowns "
+                             "from the matching private card. Omit to remove previous details.")
     profile = parser.add_argument_group(
         "optional profile",
         "Private with --scan --card. Public with --publish --name --confirm. "
@@ -54,6 +57,8 @@ def main():
         parser.error("Choose --name NICKNAME or --anonymous.")
     if args.publish is None and (args.name is not None or args.anonymous):
         parser.error("Use --name or --anonymous with --publish.")
+    if args.share_details is not None and not (args.publish and args.name):
+        parser.error("Use --share-details only with --publish and --name.")
     if args.confirm and args.publish is None and args.withdraw is None:
         parser.error("Use --confirm only with --publish or --withdraw.")
     if any(value is not None for value in (args.avatar, args.x, args.tiktok)):

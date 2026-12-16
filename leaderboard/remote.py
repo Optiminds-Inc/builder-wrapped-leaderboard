@@ -6,6 +6,7 @@ import secrets
 
 from .personal import today, validate
 from .profile import validate_profile
+from .shared import encode_details
 
 DOCUMENTS = "projects/rook-build-home/databases/(default)/documents"
 
@@ -104,7 +105,7 @@ def _sync(call, uid, year, report, name, extras):
     return {"name": name, "tokens": report["tokens"], "through": report["through"]}
 
 
-def sync(call, uid, year, report, name, *, profile=None):
+def sync(call, uid, year, report, name, *, profile=None, details=None):
     """Publish or update an entry. A missing report explicitly requests withdrawal."""
     if type(year) is not int or not 2020 <= year <= today().year:
         raise ValueError("Choose a valid year.")
@@ -119,6 +120,10 @@ def sync(call, uid, year, report, name, *, profile=None):
         raise ValueError("Only a named public entry can include profile fields.")
     if report is not None:
         validate(report, year)
+    if details is not None:
+        if name is None or report is None:
+            raise ValueError("Only a named public entry can share usage details.")
+        profile = {**profile, "details": encode_details(details, report)}
     try:
         return _sync(call, uid, year, report, name, profile)
     except (KeyError, TypeError, AttributeError, IndexError):
