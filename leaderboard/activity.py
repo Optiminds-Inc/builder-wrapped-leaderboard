@@ -1,4 +1,4 @@
-"""Optional personal activity evidence. Only return dates, never estimate tokens."""
+"""Optional personal activity evidence and partial Cursor counts."""
 
 from contextlib import closing
 from datetime import date, datetime, timezone
@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import sqlite3
 import warnings
+
+from .turns import codex_turn_days
 
 
 def _warn(source):
@@ -118,6 +120,7 @@ def _rows(path, source, table, query):
 
 
 def _codex_days(root, now):
+    yield from codex_turn_days(root, now)
     for ts, in _metadata(root / "history.jsonl", ("ts",), "Codex history"):
         yield _instant(ts, 1, now)
     for path in root.glob("state_*.sqlite"):
@@ -129,28 +132,47 @@ def _codex_days(root, now):
                 yield _instant(ts, 1, now)
 
 
-def _cursor_days(path, now):
-    # Indexed prefix range. No other keys or conversation text leave SQLite.
+def _cursor_days(path, now, events=None):
+    # Project only metadata in the same indexed scan. The default path never
+    # asks SQLite for identifiers or token counters.
     sides = {1: set(), 2: set()}
-    for pair, in _rows(path, "Cursor", "cursorDiskKV", """
-        SELECT CASE WHEN json_valid(value) THEN json_extract(value,'$.type','$.createdAt') END
+    extra = "" if events is None else ",'$.usageUuid','$.tokenCount.inputTokens','$.tokenCount.outputTokens'"
+    pending = []
+    for row, in _rows(path, "Cursor", "cursorDiskKV", f"""
+        SELECT CASE WHEN json_valid(value) THEN json_extract(value,'$.type','$.createdAt'{extra}) END
         FROM cursorDiskKV WHERE key GLOB 'bubbleId:*'
     """):
-        if not isinstance(pair, str) or len(pair) > 100:
+        if not isinstance(row, str) or len(row) > 512:
             continue
         try:
-            side, ts = json.loads(pair)
-        except (ValueError, TypeError):
+            side, ts, *usage = json.loads(row)
+        except (ValueError, TypeError, RecursionError):
             continue
-        if type(side) is int and side in sides:
-            day = _instant(ts, None, now)
-            if day:
-                sides[side].add(day)
-    return sides[1] & sides[2]
+        if type(side) is not int or side not in sides:
+            continue
+        day = _instant(ts, None, now)
+        if day is None:
+            continue
+        sides[side].add(day)
+        if side != 2 or not usage:
+            continue
+        key, inputs, outputs = usage
+        if (isinstance(key, str) and 0 < len(key) <= 128 and key.strip()
+                and type(inputs) is int and type(outputs) is int
+                and inputs > 0 and outputs > 0 and inputs + outputs <= 2**53 - 1):
+            pending.append((key.strip(), (day, inputs, outputs)))
+    paired = sides[1] & sides[2]
+    for key, record in pending:
+        # Keep conflicting IDs excluded even if a third copy matches the first.
+        if record[0] not in paired or events.setdefault(key, record) != record:
+            events[key] = None
+    return paired
 
 
-def collect_activity(year: int, through: str) -> set[str]:
-    """Collect dates only after the caller confirms a personal, opt-in auto scan."""
+def collect_activity(year: int, through: str, *, cursor_partial=None) -> set[str]:
+    """Collect activity dates. An optional empty mapping receives private Cursor
+    input/output subtotals by date. The caller decides which dates lack CSV counts.
+    """
     end = _iso_day(through)
     if type(year) is not int or not end or end.year != year:
         raise ValueError("Invalid activity scan date.")
@@ -165,8 +187,17 @@ def collect_activity(year: int, through: str) -> set[str]:
     config = [home / "Library/Application Support", Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")]
     if os.environ.get("APPDATA"):
         config.append(Path(os.environ["APPDATA"]))
+    events = {} if cursor_partial is not None else None
     for base in set(config):
         path = base / "Cursor/User/globalStorage/state.vscdb"
         if path.is_file() and not any(p.is_symlink() for p in path.parents):
-            days.update(_cursor_days(path, now))
+            days.update(_cursor_days(path, now, events))
+    if events is not None:
+        for record in events.values():
+            if record is None:
+                continue
+            day, inputs, outputs = record
+            if day.year == year and day <= end:
+                iso = day.isoformat()
+                cursor_partial[iso] = cursor_partial.get(iso, 0) + inputs + outputs
     return {day.isoformat() for day in days if day and day.year == year and day <= end}

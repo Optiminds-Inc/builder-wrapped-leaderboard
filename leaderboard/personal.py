@@ -1,5 +1,6 @@
 """Local personal scans. The checksum catches mistakes, not deliberate forgery."""
 
+from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 import hashlib
 import hmac
@@ -110,6 +111,56 @@ def write_private(path, text):
         stream.write(text)
 
 
+def _recover(args, year, end, measured, stats):
+    """Use dated fallback counts only for gaps in the same tool's primary data."""
+    active, recovery = set(), {}
+    added = 0
+
+    def fill(name, counts, models=None):
+        nonlocal added
+        missing = {d: n for d, n in counts.items() if n and d not in measured[name]}
+        for day, count in missing.items():
+            split = (models or {}).get(day) or {None: count}
+            if sum(split.values()) != count:
+                raise ValueError("Model totals do not match the recovered day.")
+            for model, n in split.items():
+                if n:
+                    stats.add(name, date.fromisoformat(day), n, model)
+            added += count
+        return missing
+
+    if getattr(args, "codex_cloud", False):
+        from .cloud import UsageUnavailable, codex_account
+        try:
+            cloud = codex_account(year, end)
+        except UsageUnavailable as exc:
+            print(f"Codex account · {exc}")
+        else:
+            missing = fill("Codex", cloud)
+            print(f"Codex account · {sum(cloud.values()):,} tokens returned · "
+                  f"added {sum(missing.values()):,} on {len(missing)} dates without local Codex counts.")
+            recovery.update(codexCloud=cloud, codexLocal=measured["Codex"])
+    if getattr(args, "include_activity", False):
+        from .activity import collect_activity
+        from .claude_summary import partial_usage
+        cursor_counts, models = {}, {}
+        active = collect_activity(year, end.isoformat(), cursor_partial=cursor_counts)
+        partial, cache = partial_usage(Path.home() / ".claude", year, end.isoformat(),
+                                       set(measured["Claude Code"]), models=models)
+        for name, counts in (("Claude Code", partial), ("Cursor", cursor_counts)):
+            missing = fill(name, counts, models if name == "Claude Code" else None)
+            if missing:
+                recovery.setdefault("partial", {})[name] = missing
+                print(f"{name} · added {sum(missing.values()):,} input/output tokens on "
+                      f"{len(missing)} dates. Cache coverage may be incomplete.")
+        if cache:
+            recovery["claudeCache"] = cache
+            # This interval may straddle months. Never assign its cache to a day.
+            if not any(cache["start"] <= d <= cache["end"] for d in measured["Claude Code"]):
+                recovery["undatedCache"] = cache["cacheRead"] + cache["cacheWrite"]
+    return active, recovery, added
+
+
 def scan(args, home):
     from . import antigravity, claude, codex, cursor, external, native
     from .insights import Summary, render
@@ -130,17 +181,30 @@ def scan(args, home):
         raise FileExistsError
     profile = profile_fields(args) if args.card else {}
     imports = {}
+    canonical = {label.casefold(): label for label in LABELS.values()}
     for pair in args.usage or []:
         label, sep, source = pair.partition("=")
         if not sep or not source or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,29}", label):
             raise ValueError("Provide a short tool name and export file as --usage LABEL=FILE.")
+        label = canonical.get(label.strip().casefold(), label)
         imports.setdefault(label, []).append(Path(source).expanduser())
     selected = {key: getattr(args, key) for key in LABELS if getattr(args, key)}
     if args.auto or not (selected or imports):
         selected = {**discover(), **selected}
+    native_names = {LABELS[key].casefold() for key in selected}
+    if any(name.strip().casefold() in native_names for name in imports):
+        raise ValueError("Choose either the native source or its overlapping usage export.")
     print(f"Personal scan · {year}-01-01 to {end} UTC · available records only")
     stats = Summary()
+    measured = defaultdict(Counter)
+
     total = 0
+
+    def add(label, day, count, model):
+        stats.add(label, day, count, model)
+        if count and label in ("Codex", "Claude Code", "Cursor"):
+            measured[label][day.isoformat()] += count
+
     def record(label, result):
         nonlocal total
         count, events = result
@@ -154,7 +218,7 @@ def scan(args, home):
         if not roots:
             continue
         def capture(day, count, model, label=label):
-            stats.add(label, day, count, model)
+            add(label, day, count, model)
         callback = capture if args.card else None
         if key in ("codex", "claude", "cursor"):
             parser = {"codex": codex, "claude": claude, "cursor": cursor}[key]
@@ -164,20 +228,34 @@ def scan(args, home):
         else:
             result = native.collect(key, roots, year, end, on_event=callback)
         record(label, result)
-    for label, result in external.collect(imports, year, end, on_event=stats.add if args.card else None).items():
+    for label, result in external.collect(imports, year, end, on_event=add if args.card else None).items():
         record(label, result)
-    if not 0 < total <= MAX_COUNT:
+    active, recovery, added = _recover(args, year, end, measured, stats)
+    total += added
+    if not 0 <= total <= MAX_COUNT:
+        raise ValueError("Invalid token total.")
+    if not total:
+        if args.card and (active or recovery.get("undatedCache")):
+            # There is evidence to inspect but no score, ID, shareable card or rank.
+            data = dict(year=year, through=end.isoformat(), days={}, activeOnly=sorted(active),
+                        tools=[], models=[], recovery=recovery, referenceOnly=True)
+            write_private(args.card, render(data))
+            print("Private coverage saved. No eligible local total. Skipping rank, PNG and JSON export.")
+            return
         raise ValueError("No eligible total. Check the selected sources and dates.")
     print(f"Total: {total:,} tokens. Nothing has been submitted.")
+    if recovery.get("undatedCache"):
+        print(f"Recorded including undated cache: {total + recovery['undatedCache']:,}. "
+              "Only dated tokens count for ranking.")
     if args.card:
         data = stats.export(year, end, total, args.card_name or "")
-        extra = []
+        extra = sorted(active - data["days"].keys())
+        if extra:
+            data["activeOnly"] = extra
         if getattr(args, "include_activity", False):
-            from .activity import collect_activity
-            extra = sorted(collect_activity(year, end.isoformat()) - data["days"].keys())
-            if extra:
-                data["activeOnly"] = extra
             print(f"Activity · {len(data['days'])} measured days · {len(extra)} more with activity only (no tokens added).")
+        if recovery:
+            data["recovery"] = recovery
         data.update(profile)
         write_private(args.card, render(data))
         print("Models · " + " · ".join(f"{model} {count:,}" for model, count in data["models"]))

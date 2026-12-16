@@ -65,7 +65,7 @@ test("the public page only offers the coding-agent flow for new entries", () => 
 function paintCard(data, mode) {
   const lines = [], boxes = [], dots = [];
   const ctx = new Proxy({
-    fillText(text, x, y, maxWidth) { lines.push({text, x, y, maxWidth}); },
+    fillText(text, x, y, maxWidth) { lines.push({text, x, y, maxWidth, color:this.fillStyle}); },
     fillRect(x, y, w, h) { boxes.push({x, y, w, h, color:this.fillStyle}); },
     arc(x,y) { dots.push({x, y, color:this.fillStyle}); },
     createLinearGradient: () => ({addColorStop() {}})
@@ -94,6 +94,38 @@ test("Activity is the default and distinguishes unknown, absent and counted days
   const daily = paintCard(extra, "day");
   assert.equal(daily.dots.filter(d => d.color === "#65d6b2").length, 1);
   assert.ok(daily.boxes.every(b => Number.isFinite(b.h)));
+});
+
+test("Monthly separates measured, incomplete, unrecorded and future months", () => {
+  const data = {year:2026, through:"2026-05-10", tokens:11000, tools:[], models:[],
+    days:{"2026-03-05":10000,"2026-04-10":1000},
+    activeOnly:["2026-01-01","2026-01-02","2026-03-06","2026-03-05","2026-03-06"]};
+  const t = WrappedCard.timeline(data);
+  assert.deepEqual(t.monthDays.slice(0,6), [2,0,2,1,0,0]);
+  assert.deepEqual(t.missingDays.slice(0,6), [2,0,1,0,0,0]);
+  const {lines,boxes} = paintCard(data,"month");
+  const at = month => {
+    const x = lines.find(l => l.text===month).x;
+    return lines.filter(l => l.x===x && l.y>=660 && l.y<=922);
+  };
+  const mint = "#65d6b2";
+  assert.deepEqual(at("JAN").map(l => l.text), ["JAN","2d","N/A"]);
+  assert.deepEqual(at("FEB").map(l => l.text), ["FEB","—"]);
+  assert.deepEqual(at("MAR").map(l => l.text), ["MAR","2d","10K"]);
+  assert.deepEqual(at("APR").map(l => l.text), ["APR","1d","1K"]);
+  assert.deepEqual(at("JUN").map(l => l.text), ["JUN"]);
+  assert.equal(at("JAN")[1].color, mint);
+  assert.equal(at("MAR")[1].color, mint);
+  assert.notEqual(at("APR")[1].color, mint);
+  assert.equal(lines.filter(l => l.text==="•").length, 2);
+  assert.ok(lines.some(l => l.text.includes("Missing token counts")));
+  const bars = boxes.filter(b => b.w===62);
+  assert.equal(bars.length,2);
+  assert.equal(bars[0].h,10*bars[1].h);
+  // A local recovery hint must never end up in the shareable image.
+  assert.deepEqual(paintCard({...data, partial:{"2026-01-02":19999}}, "month").lines, lines);
+  const complete = paintCard({...data, activeOnly:[]}, "month").lines;
+  assert.ok(!complete.some(l => l.text.includes("Missing token counts") || l.text==="N/A"));
 });
 
 test("every card labels the report year without running into the QR", () => {

@@ -61,6 +61,7 @@
     const activeOnly = new Set((data.activeOnly || []).filter(day => !(day in data.days)));
     const days = [...Object.keys(data.days), ...activeOnly].sort();
     const months = Array(12).fill(0);
+    const monthDays = Array(12).fill(0), missingDays = Array(12).fill(0);
     const milestones = [];
     let target = 1000;
     let cumulative = 0, half = null, peak = null, streak = 0, longest = 0, previous = 0;
@@ -70,9 +71,14 @@
       previous = ms;
       longest = Math.max(streak, longest);
       // Evidence of activity can extend a streak but cannot supply a token count.
-      if (activeOnly.has(day)) continue;
+      const month = +day.slice(5,7)-1;
+      monthDays[month]++;
+      if (activeOnly.has(day)) {
+        missingDays[month]++;
+        continue;
+      }
       if (!peak || data.days[day] > data.days[peak]) peak = day;
-      months[+day.slice(5,7)-1] += data.days[day];
+      months[month] += data.days[day];
       cumulative += data.days[day];
       if (!half && cumulative >= data.tokens/2) half = day;
       while (cumulative >= target) {
@@ -80,7 +86,7 @@
         target *= 10;
       }
     }
-    return {days, activeOnly, peak, half, longest, months, milestones};
+    return {days, activeOnly, peak, half, longest, months, monthDays, missingDays, milestones};
   }
   function socials(data) {
     if (data.anonymous) return [];
@@ -231,19 +237,37 @@
       stroke(left,545,right,545);
       txt(mode==="month" ? "MONTHLY TOKENS" : mode==="calendar" ? "ACTIVITY" : "DAILY TOKENS",left,603,24,paper,mono);
       txt(t.days.length+" active days   /   "+t.longest+"-day best streak",right,603,24,muted,mono,"400","right",670);
-      const base=858, label=902, height=186, max=Math.max(...t.months);
+      const base=858, height=mode==="month"?160:186, max=Math.max(...t.months);
       const peakIndex=max ? t.months.indexOf(max) : -1;
       const names="JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ");
+      const monthly=mode==="month";
+      const cutoffMonth=+data.through.slice(5,7)-1;
+      if (monthly) {
+        txt("d = active days",left,649,22,muted,mono);
+        if (t.activeOnly.size) txt("• Missing token counts on some days",right,649,22,mint,mono,"400","right");
+      }
       for (let i=0;i<12;i++) {
         const x=left+width*(i+.5)/12;
-        txt(names[i],x,label,22,i===peakIndex && mode==="month"?lime:muted,mono,"400","center");
-        if (mode!=="month") continue;
-        const n=t.months[i], dy=n ? height*n/max : 0;
-        c.fillStyle=i===peakIndex?lime:paper;
-        if(n) {
-          c.fillRect(x-31,base-Math.max(dy,2),62,Math.max(dy,2));
-          txt(compact(n),x,base-dy-14,20,i===peakIndex?lime:paper,mono,"400","center",85);
-        } else txt("·",x,base-9,24,muted);
+        if (!monthly) {
+          txt(names[i],x,902,22,muted,mono,"400","center");
+          continue;
+        }
+        const future=i>cutoffMonth, peak=i===peakIndex;
+        txt(names[i],x,890,22,future?"#686960":peak?lime:muted,mono,"400","center");
+        if (future) continue;
+        const count=t.monthDays[i], missing=t.missingDays[i]>0;
+        txt(count ? count+"d" : "—",x,922,24,missing?mint:count?paper:muted,mono,"400","center");
+        if (missing) txt("•",x+31,922,24,mint,mono,"400","center");
+        const n=t.months[i];
+        if (n) {
+          const dy=Math.max(2,height*n/max);
+          c.fillStyle=peak?lime:paper;
+          c.fillRect(x-31,base-dy,62,dy);
+          txt(compact(n),x,base-dy-14,20,peak?lime:paper,mono,"400","center",85);
+        } else if (count) {
+          // No bar and no numeric zero when only an activity date survived.
+          txt("N/A",x,base-14,20,mint,mono,"400","center");
+        }
       }
       if (t.activeOnly.size && (mode==="calendar" || mode==="day")) {
         const y=mode==="calendar" ? 674 : 658;
