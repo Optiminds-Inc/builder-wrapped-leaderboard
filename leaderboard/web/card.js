@@ -47,6 +47,7 @@
   const qrSide = qr.length + 4;
   const color = { bg: "#0c0d0c", paper: "#f5f2e8", muted: "#aaa99e", line: "#383a34", lime: "#d2fa91" };
   const {bg, paper, muted, line, lime} = color;
+  const mint = "#65d6b2";
   const number = v => v.toLocaleString("en-US");
   const compact = n => {
     for (const [unit, suffix] of [[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]]) {
@@ -57,17 +58,20 @@
   const showDate = iso => new Date(iso+"T00:00:00Z").toLocaleDateString("en-US",
       {month:"short", day:"numeric", timeZone:"UTC"});
   function timeline(data) {
-    const days = Object.keys(data.days).sort();
-    const peak = days.reduce((a,b) => data.days[b] > data.days[a] ? b : a);
+    const activeOnly = new Set((data.activeOnly || []).filter(day => !(day in data.days)));
+    const days = [...Object.keys(data.days), ...activeOnly].sort();
     const months = Array(12).fill(0);
     const milestones = [];
     let target = 1000;
-    let cumulative = 0, half = null, streak = 0, longest = 0, previous = 0;
+    let cumulative = 0, half = null, peak = null, streak = 0, longest = 0, previous = 0;
     for (const day of days) {
       const ms = Date.parse(day);
       streak = ms - previous === 86400000 ? streak + 1 : 1;
       previous = ms;
       longest = Math.max(streak, longest);
+      // Evidence of activity can extend a streak but cannot supply a token count.
+      if (activeOnly.has(day)) continue;
+      if (!peak || data.days[day] > data.days[peak]) peak = day;
       months[+day.slice(5,7)-1] += data.days[day];
       cumulative += data.days[day];
       if (!half && cumulative >= data.tokens/2) half = day;
@@ -76,7 +80,7 @@
         target *= 10;
       }
     }
-    return {days, peak, half, longest, months, milestones};
+    return {days, activeOnly, peak, half, longest, months, milestones};
   }
   function socials(data) {
     if (data.anonymous) return [];
@@ -148,7 +152,7 @@
     c.restore();
   }
 
-  function paint(canvas, data, mode = "month", avatar = null) {
+  function paint(canvas, data, mode = "calendar", avatar = null) {
     const detail = !!data.days;
     const h = detail ? 1540 : 1160;
     canvas.width = 1200; canvas.height = h;
@@ -191,7 +195,7 @@
       stroke(left+21+7*Math.cos(a),80+7*Math.sin(a),left+21+22*Math.cos(a),80+22*Math.sin(a),paper,2.5);
     }
     txt("BUILDER WRAPPED",130,91,30,paper,sans,"700");
-    txt(data.demo ? "DEMO   /   "+data.year : data.year+"    /    CODING TOKENS",right,90,25,muted,mono,"400","right");
+    txt(data.year+"    /    CODING TOKENS",right,90,25,muted,mono,"400","right");
     stroke(left,132,right,132);
     orbital(detail ? 934 : 924, detail ? 327 : 432, detail ? .83 : .95);
     const handles = socials(data).map(([network,handle]) => network+" @"+handle).join("   ·   ");
@@ -228,29 +232,42 @@
       txt(mode==="month" ? "MONTHLY TOKENS" : mode==="calendar" ? "ACTIVITY" : "DAILY TOKENS",left,603,24,paper,mono);
       txt(t.days.length+" active days   /   "+t.longest+"-day best streak",right,603,24,muted,mono,"400","right",670);
       const base=858, label=902, height=186, max=Math.max(...t.months);
-      const peakIndex=t.months.indexOf(max);
+      const peakIndex=max ? t.months.indexOf(max) : -1;
       const names="JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ");
       for (let i=0;i<12;i++) {
         const x=left+width*(i+.5)/12;
         txt(names[i],x,label,22,i===peakIndex && mode==="month"?lime:muted,mono,"400","center");
         if (mode!=="month") continue;
-        const n=t.months[i], dy=height*n/max;
+        const n=t.months[i], dy=n ? height*n/max : 0;
         c.fillStyle=i===peakIndex?lime:paper;
         if(n) {
           c.fillRect(x-31,base-Math.max(dy,2),62,Math.max(dy,2));
           txt(compact(n),x,base-dy-14,20,i===peakIndex?lime:paper,mono,"400","center",85);
         } else txt("·",x,base-9,24,muted);
       }
+      if (t.activeOnly.size && (mode==="calendar" || mode==="day")) {
+        const y=mode==="calendar" ? 674 : 658;
+        c.fillStyle=mint;
+        c.fillRect(423,y-17,18,18);
+        txt("Active · tokens unknown",452,y,21,mint,mono);
+      }
       if(mode==="day") {
         const start=Date.UTC(data.year,0,1), end=Date.UTC(data.year+1,0,1);
         const step=width*86400000/(end-start);
         for(const day of t.days) {
           const x=left+width*(Date.parse(day)-start)/(end-start);
+          if (t.activeOnly.has(day)) {
+            c.fillStyle=mint;
+            c.beginPath();
+            c.arc(x+step/2,base-3,step*.44,0,2*Math.PI);
+            c.fill();
+            continue;
+          }
           const dy=height*data.days[day]/data.days[t.peak];
           c.fillStyle=day===t.peak?lime:paper;
           c.fillRect(x,base-Math.max(dy,1),day===t.peak?4:step*.8,Math.max(dy,1));
         }
-        txt(showDate(t.peak)+"   "+compact(data.days[t.peak]),left,658,23,lime,mono);
+        if (t.peak) txt(showDate(t.peak)+"   "+compact(data.days[t.peak]),left,658,23,lime,mono);
       }
       if (mode==="calendar") {
         const start=Date.UTC(data.year,0,1), end=Date.UTC(data.year+1,0,1);
@@ -273,7 +290,7 @@
           const n=data.days[iso]||0;
           const x=left+step*Math.floor(i/7),y=705+(i%7)*step;
           const index=n ? 1+cuts.filter(q=>n>=q).length : 0;
-          c.fillStyle=shades[index];
+          c.fillStyle=t.activeOnly.has(iso) ? mint : shades[index];
           c.fillRect(x,y,step-3,step-3);
           if(iso===t.peak) {
             c.strokeStyle=paper; c.lineWidth=3;
@@ -283,7 +300,11 @@
       }
       stroke(left,base+1,right,base+1,"#6e7066");
       c.save(); c.translate(0,-23);
-      const points = [["FIRST RECORD",showDate(t.days[0])],["HALFWAY",showDate(t.half)],["PEAK DAY",showDate(t.peak)+"  ·  "+compact(data.days[t.peak])]];
+      const points = [
+        ["FIRST ACTIVE",t.days.length ? showDate(t.days[0]) : "—"],
+        ["HALFWAY",t.half ? showDate(t.half) : "—"],
+        ["PEAK DAY",t.peak ? showDate(t.peak)+"  ·  "+compact(data.days[t.peak]) : "—"]
+      ];
       points.forEach(([key,val],i)=>{
         const x=left+[0,326,632][i];txt(key,x,982,21,muted,mono);
         txt(val,x,1031,36,paper,sans,"500","left",i===2?430:284);
@@ -304,30 +325,29 @@
       c.restore();
     } else {
       stroke(left,684,right,684);
-      txt(data.demo ? "SAMPLE ENTRY" : data.rank ? "LEADERBOARD" : "PRIVATE ESTIMATE",left,747,25,muted,mono);
+      txt(data.rank ? "LEADERBOARD" : "PRIVATE ESTIMATE",left,747,25,muted,mono);
       txt(data.rank ? "#"+data.rank : "Unranked",left,841,87,paper,serif,"italic 400");
       txt("THROUGH "+data.through+" UTC",right,822,26,muted,mono,"400","right");
     }
     c.restore();
     stroke(left,h-262,right,h-262);
     txt("Scan to get your",left,h-193,41,paper,sans,"500");
-    txt("AI usage report",left-2,h-108,83,lime,serif,"italic 400","left",607);
+    txt("AI usage report for "+data.year,left-2,h-108,74,lime,serif,"italic 400","left",765);
     txt("rook.build/wrapped",left,h-43,27,paper,mono);
-    txt(detail ? "THROUGH "+data.through+" UTC" : data.demo ? "FICTIONAL DATA" : "SELF-REPORTED USAGE",
+    txt(detail ? "THROUGH "+data.through+" UTC" : "SELF-REPORTED USAGE",
       left+340,h-44,20,muted,mono);
-    // A curved pen stroke leads the eye to the code without entering its quiet zone.
+    // Arc above the dated title and stop before the QR's quiet zone.
     c.save();
-    c.translate(-34,-35);
     c.lineCap="round";
     c.lineJoin="round";
     c.strokeStyle=lime;
     c.lineWidth=4;
     c.beginPath();
-    c.moveTo(677,h-152);
-    c.bezierCurveTo(765,h-92,840,h-84,896,h-125);
-    c.lineTo(867,h-125);
-    c.moveTo(896,h-125);
-    c.lineTo(886,h-99);
+    c.moveTo(442,h-204);
+    c.bezierCurveTo(566,h-244,765,h-233,860,h-168);
+    c.lineTo(829,h-169);
+    c.moveTo(860,h-168);
+    c.lineTo(847,h-197);
     c.stroke();
     c.restore();
     // Keep the raster aligned at common social preview widths.

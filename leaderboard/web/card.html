@@ -13,11 +13,12 @@ button{background:#f4f2e8;color:#0c0d0c;cursor:pointer;font-weight:600}
 canvas{display:block;width:100%;height:auto;border-radius:12px}summary,a{cursor:pointer;color:#d2fa91}
 footer{justify-content:space-between;color:#bfbfb4;font-size:14px}details{padding:16px 0;border-bottom:1px solid #4c4e47}
 table{width:100%;margin-top:10px;font-variant-numeric:tabular-nums}td:last-child{text-align:right}
+.unknown{color:#65d6b2}
 @media(max-width:500px){button{flex:1}main{margin:1em auto}}
 </style>
 <main>
 <nav>
-<select id="period" aria-label="Chart period"><option value="month">Monthly</option><option value="day">Daily</option><option value="calendar">Calendar</option></select>
+<select id="period" aria-label="Chart period"><option value="calendar" selected>Activity</option><option value="month">Monthly</option><option value="day">Daily</option></select>
 <button id="png" disabled>Save PNG ↓</button></nav>
 <canvas id="poster" width="1200" height="1540" aria-label="Annual usage and milestones"></canvas>
 <footer><span>Private · Share only what you choose.</span><a href="https://rook.build/wrapped/" rel="noreferrer">Leaderboard ↗</a></footer>
@@ -37,12 +38,19 @@ WrappedCard.photo(data).then(avatar => {
 document.getElementById("png").onclick=()=>WrappedCard.download(canvas,data.year);
 const timeline=WrappedCard.timeline(data);
 const months=timeline.months.map((n,i)=>[new Date(Date.UTC(data.year,i,1)).toLocaleDateString("en-US",{month:"long",timeZone:"UTC"}),n]);
-for (const [title,items] of [["Tools",data.tools],["Models",data.models],["Months",months],["Milestones · first day reaching each total (UTC)",timeline.milestones],["Active days · UTC",Object.entries(data.days)]]) {
+const activeDays=timeline.days.map(day=>[day,timeline.activeOnly.has(day)?null:data.days[day]]);
+for (const [title,items] of [["Tools",data.tools],["Models",data.models],["Months",months],["Milestones · first day reaching each total (UTC)",timeline.milestones],["Active days · UTC",activeDays]]) {
   if (!items.length) continue;
   const details=document.createElement("details"), header=document.createElement("summary"), table=document.createElement("table");
   header.textContent=title;details.append(header,table);
   for (const [name,n] of items) {
-    const tr=table.insertRow();tr.insertCell().textContent=name;tr.insertCell().textContent=n?WrappedCard.number(n):"—";
+    const tr=table.insertRow();
+    tr.insertCell().textContent=name;
+    const value=tr.insertCell();
+    if (n===null) {
+      value.className="unknown";
+      value.textContent="Active · tokens unknown";
+    } else value.textContent=n?WrappedCard.number(n):"—";
   }
   document.getElementById("tables").append(details);
 }

@@ -1,5 +1,11 @@
 import { profileFields, publicProfile, rank } from "./rows.js";
 
+function validActivity(strip, through) {
+  const length = 1 + (Date.parse(through) - Date.parse(through.slice(0, 4) + "-01-01")) / 86400000;
+  return typeof strip === "string" && strip.length === length &&
+    /^[0-6]+$/.test(strip) && strip.includes("5");
+}
+
 function display(year, value) {
   const { anonymous, name, tokens, through } = value;
   if (typeof anonymous !== "boolean" || typeof name !== "string" ||
@@ -9,7 +15,10 @@ function display(year, value) {
       !through.startsWith(year + "-") || new Date(through).toISOString().slice(0, 10) !== through) {
     throw new Error("Invalid public score.");
   }
-  return { anonymous, name, tokens, through, mine: false, ...publicProfile(value) };
+  const row = { anonymous, name, tokens, through, mine: false, ...publicProfile(value) };
+  // 1–5 are measured usage, 6 is activity without a token count.
+  if (!anonymous && validActivity(value.activity, through)) row.activity = value.activity;
+  return row;
 }
 
 const scoreFields = ["name", "anonymous", "through", "tokens"];
@@ -37,7 +46,7 @@ async function read(url, detail = false) {
 async function list(projectId, year, ids) {
   const url = new URL("https://firestore.googleapis.com/v1/" + scores(projectId, year));
   url.searchParams.set("pageSize", "500");
-  for (const field of [...scoreFields, ...profileFields]) url.searchParams.append("mask.fieldPaths", field);
+  for (const field of [...scoreFields, ...profileFields, "activity"]) url.searchParams.append("mask.fieldPaths", field);
   const rows = [];
   const pages = new Set();
   do {
@@ -54,7 +63,7 @@ async function list(projectId, year, ids) {
       const row = display(year, {
         name: f.name.stringValue, anonymous: f.anonymous.booleanValue,
         through: f.through.timestampValue.slice(0, 10), tokens: Number(f.tokens.integerValue),
-        avatar: f.avatar?.stringValue, x: f.x?.stringValue, tiktok: f.tiktok?.stringValue
+        activity: f.activity?.stringValue, avatar: f.avatar?.stringValue, x: f.x?.stringValue, tiktok: f.tiktok?.stringValue
       });
       ids.set(row, { id: record.name.split("/").pop(), year });
       rows.push(row);
@@ -68,7 +77,7 @@ async function list(projectId, year, ids) {
   return rank(rows);
 }
 
-function breakdown(text, row) {
+function breakdown(text, row, activityField) {
   if (typeof text !== "string" || text.length > 14000 || /[^\x00-\x7f]/.test(text)) return null;
   let data;
   try { data = JSON.parse(text); } catch { return null; }
@@ -100,7 +109,27 @@ function breakdown(text, row) {
     }
     if (total !== row.tokens) return null;
   }
-  return { days, models, tools };
+  const result = { days, models, tools };
+  // Never derive dates from a cached or stale leaderboard preview. Only the
+  // current opt-in details and strip from the same document can be combined.
+  if (activityField !== undefined) {
+    const strip = activityField?.stringValue;
+    if (!validActivity(strip, row.through)) return null;
+    const counts = Object.values(days).sort((a, b) => a - b);
+    const cuts = [1, 2, 3, 4].map(i => counts[Math.floor((counts.length - 1) * i / 5)]);
+    const start = Date.parse(row.through.slice(0, 4) + "-01-01");
+    const activeOnly = [];
+    for (let i = 0; i < strip.length; i++) {
+      const day = new Date(start + i * 86400000).toISOString().slice(0, 10);
+      const n = days[day];
+      if (strip[i] === "6") {
+        if (n) return null;
+        activeOnly.push(day);
+      } else if (Number(strip[i]) !== (n ? 1 + cuts.filter(c => n >= c).length : 0)) return null;
+    }
+    if (activeOnly.length) result.activeOnly = activeOnly;
+  }
+  return result;
 }
 
 export function publicBoard({ projectId, apiKey }, current, loadOwner) {
@@ -176,7 +205,7 @@ export function publicBoard({ projectId, apiKey }, current, loadOwner) {
     if (!reference || row.anonymous !== false || !/^[a-f0-9]{32}$/.test(reference.id)) return null;
     const path = scores(projectId, reference.year) + "/" + reference.id;
     const url = new URL("https://firestore.googleapis.com/v1/" + path);
-    for (const field of [...scoreFields, "details"]) url.searchParams.append("mask.fieldPaths", field);
+    for (const field of [...scoreFields, "details", "activity"]) url.searchParams.append("mask.fieldPaths", field);
     const document = await read(url, true);
     const f = document?.fields;
     const stamp = f?.through?.timestampValue;
@@ -184,7 +213,7 @@ export function publicBoard({ projectId, apiKey }, current, loadOwner) {
         f.name?.stringValue !== row.name || f.tokens?.integerValue !== String(row.tokens) ||
         typeof stamp !== "string" || stamp.slice(0, 10) !== row.through ||
         !/^T00:00:00(?:\.0{1,9})?Z$/.test(stamp.slice(10))) return null;
-    return breakdown(f.details?.stringValue, row);
+    return breakdown(f.details?.stringValue, row, f.activity);
   }
   return Object.freeze({ board, cached, identify, details });
 }

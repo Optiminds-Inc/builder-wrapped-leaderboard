@@ -52,3 +52,24 @@ class PersonalScanTest(unittest.TestCase):
             self.assertNotIn("DO_NOT_SHARE", output)
             self.assertFalse(list(home.rglob("*.sqlite3")))
 
+
+    def test_optional_history_lights_missing_days_without_changing_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            claude = home / ".claude"
+            claude.mkdir()
+            (claude / "stats-cache.json").write_text(json.dumps({"dailyActivity": [
+                {"date": "2025-01-01", "sessionCount": 1},
+                {"date": "2025-01-02", "sessionCount": 2}]}))
+            csv = home / "usage.csv"
+            csv.write_text("Date,Model,Total Tokens\n2025-01-02T09:00:00Z,example,50\n")
+            env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, CODEX_HOME=tmp, XDG_CONFIG_HOME=tmp,
+                       XDG_DATA_HOME=tmp, APPDATA=tmp)
+            cmd = [sys.executable, "-m", "leaderboard", "--scan", "--year", "2025",
+                   "--cursor", str(csv), "--card", str(home / "report.html"), "--include-activity"]
+            denied = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=10)
+            self.assertIn("--scan --auto --card", denied.stderr)
+            text = subprocess.check_output([*cmd, "--auto"], env=env, text=True, timeout=10)
+            self.assertIn("2 active days", text)
+            self.assertIn("Total: 50 tokens", text)
+            self.assertIn('"activeOnly":["2025-01-01"]', (home / "report.html").read_text())

@@ -27,7 +27,7 @@ def main():
     choices.add_argument("--anonymous", action="store_true", help="Use a random display name for --publish")
     public.add_argument("--confirm", action="store_true", help="Authorize public sharing of your own score or removal")
     public.add_argument("--share-details", type=Path, metavar="FILE.html",
-                        help="With --publish --name, share UTC daily totals and tool/model breakdowns "
+                        help="With --publish --name, share activity dates, daily totals and tool/model breakdowns "
                              "from the matching private card. Omit to remove previous details.")
     profile = parser.add_argument_group(
         "optional profile",
@@ -49,10 +49,14 @@ def main():
                            help=f"Select personal {source} records. Can be repeated.")
     group.add_argument("--usage", action="append", metavar="LABEL=FILE", help="Personal coding events in CSV, JSON or JSONL")
     group.add_argument("--auto", action="store_true", help="Keep automatic sources alongside selected imports")
+    group.add_argument("--include-activity", action="store_true",
+                       help="With --auto --card, also show days with local activity but no token count")
     group.add_argument("--card", type=Path, metavar="FILE.html", help="Make a private offline card with PNG download")
     group.add_argument("--card-name", help="Local card display name only")
     group.add_argument("--out", type=Path, help="Write a new, private leaderboard JSON file")
     args = parser.parse_args()
+    if args.include_activity and not (args.scan and args.card and args.auto):
+        parser.error("Use --include-activity only with --scan --auto --card after checking the personal scope.")
     if args.publish is not None and args.name is None and not args.anonymous:
         parser.error("Choose --name NICKNAME or --anonymous.")
     if args.publish is None and (args.name is not None or args.anonymous):

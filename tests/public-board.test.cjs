@@ -155,7 +155,7 @@ test("details are opt-in, fetched only for a live named score, and never cached"
   const [live, hidden, bad] = await api.board(2024);
   assert.ok(!("details" in live));
   assert.deepEqual(new URL(calls[0].url).searchParams.getAll("mask.fieldPaths").sort(),
-    ["anonymous", "avatar", "name", "through", "tiktok", "tokens", "x"]);
+    ["activity", "anonymous", "avatar", "name", "through", "tiktok", "tokens", "x"]);
   for (const input of [api.cached(2024)[0], { ...live }, hidden, bad, null]) {
     assert.equal(await api.details(input), null);
   }
@@ -165,7 +165,7 @@ test("details are opt-in, fetched only for a live named score, and never cached"
   const { url, options } = calls[1];
   assert.equal(new URL(url).pathname, "/v1/" + fullName);
   assert.deepEqual(new URL(url).searchParams.getAll("mask.fieldPaths").sort(),
-    ["anonymous", "details", "name", "through", "tokens"]);
+    ["activity", "anonymous", "details", "name", "through", "tokens"]);
   assert.equal(options.credentials, "omit");
   assert.equal(options.referrerPolicy, "no-referrer");
   assert.equal(options.cache, "no-store");
@@ -208,4 +208,58 @@ test("details reject unexpected keys, invalid dates, unsafe counts and unsound b
   const api = start();
   const [live] = await api.board(2024);
   for (const _ of bad) assert.equal(await api.details(live), null);
+});
+
+test("only named rows with valid UTC activity can display a compact preview", async t => {
+  const strip = "6" + "0".repeat(158) + "125"; // 2024-06-10 includes Feb 29
+  const rows = [strip, strip, strip.slice(1), "0".repeat(162), "6".repeat(162),
+    "6".repeat(161) + "4", "7" + strip.slice(1), 123].map((value,i) => {
+    const item = score(i === 1 ? "Anon-012345AB" : "Ada " + i, 500-i);
+    item.fields.activity = {stringValue:value};
+    return item;
+  });
+  const {start, calls} = await setup(t, [result(...rows)]);
+  const board = start();
+  const resultRows = await board.board(2024);
+  assert.equal(calls.length, 1);
+  assert.equal(resultRows[0].activity, strip);
+  assert.ok(resultRows.slice(1).every(row => !("activity" in row)));
+  assert.deepEqual(board.cached(2024), resultRows);
+});
+
+test("activity-only dates come exclusively from current opt-in details", async t => {
+  const strip = "6" + "0".repeat(58) + "56" + "0".repeat(100) + "5";
+  const row = score("Ada", 80);
+  row.fields.activity = { stringValue: strip };
+  const {start, storage} = await setup(t, [
+    result(row),
+    detailsResponse(sample, {activity: {stringValue: strip}}),
+    detailsResponse(sample, {activity: {stringValue: strip.replaceAll("6", "0")}}),
+    detailsResponse(),
+    detailsResponse(sample, {details: undefined, activity: {stringValue: strip}})
+  ]);
+  const api = start();
+  const [live] = await api.board(2024);
+  assert.equal(live.activity, strip);
+  assert.deepEqual(await api.details(live), {...sample, activeOnly: ["2024-01-01", "2024-03-01"]});
+  assert.deepEqual(await api.details(live), sample);
+  assert.deepEqual(await api.details(live), sample);
+  assert.equal(await api.details(live), null);
+  assert.doesNotMatch(storage.get(cacheKey), /activeOnly|days|2024-03-01/);
+});
+
+test("malformed activity, conflicts and unapproved extra dates cannot enter details", async t => {
+  const strip = "6" + "0".repeat(58) + "5" + "0".repeat(101) + "5";
+  const bad = [null, {integerValue: "5"}, ...[
+    strip.slice(1), strip + "6", strip.replace("5", "6"), strip.replace("5", "0"),
+    strip.replace("5", "3"), strip.replace("6", "5"), strip.replace("6", "7")
+  ].map(stringValue => ({stringValue}))];
+  const {start} = await setup(t, [result(score("Ada", 80)),
+    ...bad.map(activity => detailsResponse(sample, {activity})),
+    detailsResponse({...sample, activeOnly: ["2024-01-01"]})
+  ]);
+  const api = start();
+  const [live] = await api.board(2024);
+  for (const _ of bad) assert.equal(await api.details(live), null);
+  assert.equal(await api.details(live), null);
 });

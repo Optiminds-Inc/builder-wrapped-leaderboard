@@ -5,6 +5,7 @@ Protocol: https://github.com/openai/codex/blob/main/codex-rs/protocol/src/protoc
 
 import json
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -49,10 +50,63 @@ def _model(data):
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+class _CompressedError(ValueError):
+    """Safe to show without exposing a local path or transcript."""
+
+
+def _zstd_lines(stream):
+    try:
+        from compression import zstd
+        new_frame = zstd.ZstdDecompressor
+    except ImportError:
+        try:
+            import zstandard as zstd
+        except ImportError:
+            raise _CompressedError(
+                "Compressed Codex rollouts require Python 3.14+ with compression.zstd "
+                "or the optional zstandard package."
+            ) from None
+        new_frame = zstd.ZstdDecompressor().decompressobj
+
+    # Check EOF per frame. Some streaming readers accept a truncated last frame.
+    # A line (even a UTF-8 character) can span multiple blocks or frames.
+    invalid = "Corrupt or truncated Codex .jsonl.zst rollout."
+    decoder = new_frame()
+    line = bytearray()
+    try:
+        while chunk := stream.read(1024):
+            while chunk:
+                if decoder.eof:
+                    decoder = new_frame()
+                block = decoder.decompress(chunk)
+                chunk = decoder.unused_data if decoder.eof else b""
+                for part in block.splitlines(keepends=True):
+                    line.extend(part)
+                    if part.endswith(b"\n"):
+                        yield line.decode("utf-8")
+                        line.clear()
+    except zstd.ZstdError:
+        raise _CompressedError(invalid) from None
+    if not decoder.eof:
+        raise _CompressedError(invalid)
+    if line:
+        yield line.decode("utf-8")
+
+
+@contextmanager
+def _rollout(path):
+    if path.suffix.lower() == ".zst":
+        with path.open("rb") as stream:
+            yield path.with_suffix(""), _zstd_lines(stream)
+    else:
+        with path.open(encoding="utf-8") as stream:
+            yield path, stream
+
+
 def _events(path):
     session = fork_start = inherited = model = None
     pinned = False
-    with path.open(encoding="utf-8") as stream:
+    with _rollout(path) as (rollout, stream):
         for line in stream:
             if not line.strip():
                 continue
@@ -69,7 +123,7 @@ def _events(path):
                 if pinned:
                     continue
                 pinned = (session is None and cutoff is not None
-                          and path.name.startswith("rollout-") and path.stem.endswith("-" + owner))
+                          and rollout.name.startswith("rollout-") and rollout.stem.endswith("-" + owner))
                 session, fork_start, inherited, model = owner, cutoff, None, _model(data)
                 continue
             if row.get("type") == "turn_context":
@@ -176,6 +230,8 @@ def collect(paths: list[Path], year: int, through: date, *, on_event=None) -> tu
                     if pending is not None:
                         pending.append((day, count, model))
         result = _number(total), events
+    except _CompressedError:
+        raise
     except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
         raise ValueError("Cannot read unambiguous Codex usage. Check the local rollout files.") from None
     if pending is not None:

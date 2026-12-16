@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import { mkdir, readFile, writeFile, copyFile } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
@@ -28,8 +29,12 @@ await build({
 const template = await readFile(join(root, "index.html"), "utf8");
 const script = '<script src="./card.js" defer></script>';
 if (!template.includes(script) || !template.includes('<html lang="en">')) throw new Error("Check hosted markup.");
-const html = template.replace('<html lang="en">', '<html lang="en" data-hosted>')
+let html = template.replace('<html lang="en">', '<html lang="en" data-hosted>')
   .replace(script, '<script src="./cloud.js" defer></script>\n  ' + script);
-for (const name of ["usage.js", "app.js", "style.css", "card.js"]) await copyFile(join(root, name), join(out, name));
+for (const name of ["usage.js", "app.js", "style.css", "card.js"]) {
+  await copyFile(join(root, name), join(out, name));
+  const tag = createHash("sha256").update(await readFile(join(out, name))).digest("hex").slice(0, 12);
+  html = html.replace(`"./${name}"`, `"./${name}?v=${tag}"`);
+}
 await writeFile(join(out, "index.html"), html);
 await writeFile(join(out, "config.json"), JSON.stringify(config) + "\n");

@@ -15,7 +15,6 @@
   <header>
     <div class="brand"><i aria-hidden="true"></i>Builder Wrapped</div>
     <div class="context">
-      <a id="switch" hidden></a>
       <a id="repo" href="https://github.com/Optiminds-Inc/builder-wrapped-leaderboard" target="_blank" rel="noopener noreferrer">GitHub<span aria-hidden="true">↗</span></a>
       <button id="rules" type="button" aria-label="How it works" title="How it works" aria-haspopup="dialog" aria-controls="help">?</button>
     </div>
@@ -23,7 +22,6 @@
   <main>
     <section class="hero" aria-labelledby="leader">
       <div class="hero-text">
-        <div id="sample" hidden>Demo · Sample scores</div>
         <h1 id="leader">AI Coding <em>Leaderboard</em></h1>
         <div id="quick">
           <button class="primary" id="copy-prompt" aria-live="polite">Copy AI prompt to get your rank</button>
@@ -38,7 +36,7 @@
       <div role="status" id="feedback" hidden><span id="failure"></span> <button class="link" id="retry">Try again</button></div>
       <div id="empty" hidden>No entries for this year yet.</div>
       <table id="results" hidden>
-        <thead><tr><th scope="col">Rank</th><th scope="col">Builder</th><th scope="col" class="scale">Relative to #1</th><th scope="col">Tokens</th><th scope="col" class="export">Card</th></tr></thead>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Builder</th><th scope="col" class="activity">Activity</th><th scope="col" class="days">Active days</th><th scope="col" class="streak">Best streak</th><th scope="col">Tokens</th><th scope="col" class="export">Card</th></tr></thead>
         <tbody></tbody>
       </table>
     </section>
@@ -78,7 +76,7 @@
           <path d="M12.53.02h3.93c.13 1.55.75 3.03 1.83 4.09A6.77 6.77 0 0 0 22.34 6v4a10.5 10.5 0 0 1-5.87-1.89v8.46a7.43 7.43 0 1 1-8.7-7.31c.8-.15 1.49-.16 2.15-.08v4.1a3.42 3.42 0 1 0 2.61 3.33z"/>
         </svg>
       </button>
-      <button type="button" id="share-more" aria-label="More sharing options" title="More sharing options" disabled>
+      <button type="button" id="share-more" aria-expanded="false" aria-controls="share-options" aria-label="More sharing options" title="More sharing options" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 15V2m-4.5 4.5L12 2l4.5 4.5M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/>
         </svg>
@@ -106,10 +104,10 @@
     <p>Paste the prompt into your coding agent. It runs Builder Wrapped on your device and compares your scan with public scores. Your total stays local until you agree to share.</p>
     <h3>What counts</h3>
     <p>Personal coding tokens for the current UTC year. Count input, including cached input, and output once each. Skip estimates, missing usage, overlapping exports and team totals. Ties share a rank.</p>
-    <p>Coverage depends on the available records. Scores are self-reported. <a id="readme" target="_blank" rel="noopener noreferrer">Supported tools and rules ↗</a></p>
+    <p>Green shows measured tokens. Mint marks activity without a token count. Both count toward streaks. Dark squares mean no record was found. Scores are self-reported. <a id="readme" target="_blank" rel="noopener noreferrer">Supported tools and rules ↗</a></p>
     <h3>Choose what to share</h3>
     <p>Your agent will ask about a photo and X or TikTok handles. Skip any of them. A public entry shows a name or random alias, token count and cutoff date. Only named entries can display an approved photo or handles. A distinctive total may identify you.</p>
-    <p>Named entries can also opt in to share exact daily token counts and tool and model totals. These details are public and anyone can save them. Logs stay on your device. Keep your original CLI profile to update or withdraw. Ask your agent to preview changes before confirming.</p>
+    <p>Activity is the suggested view for named entries. It shows a public heatmap, active days, best streak, daily token counts and tool and model totals. Your agent will ask before publishing. You can choose rank only or keep everything private. These details are public and anyone can save them. Logs stay on your device. Keep your original CLI profile to update or withdraw. Ask your agent to preview changes before confirming.</p>
   </dialog>
 </body>
 </html>

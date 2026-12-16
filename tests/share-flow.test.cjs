@@ -55,6 +55,7 @@ async function card() {
   await context.showShare(row, 0);
   return {
     get, dots, copied, shared, visits, navigator:context.navigator, status:get("share-status"),
+    activity: row => context.activityCells(row, node()),
     click: platform => get("share-" + platform).onclick(),
     advance() { for (const fn of timers) { timers.delete(fn); fn(); } }
   };
@@ -85,25 +86,25 @@ for (const [platform, destination] of Object.entries({
   });
 }
 
-test("More keeps native file sharing and reveals other platforms when unavailable", async () => {
+test("More toggles the additional platforms without a system sheet", async () => {
   const page = await card();
-  await page.click("more");
-  assert.equal(await page.shared[0].text(), "calendar");
-  page.navigator.canShare = () => false;
   await page.click("more");
   assert.equal(page.get("share-options").hidden, false);
+  await page.click("more");
+  assert.equal(page.get("share-options").hidden, true);
   page.advance();
-  assert.equal(page.visits.length + page.copied.length, 0);
+  assert.equal(page.visits.length + page.copied.length + page.shared.length, 0);
 });
 
-test("clipboard denial leaves a manual composer link and never auto-navigates", async () => {
+test("mobile clipboard denial still opens X directly without claiming success", async () => {
   const page = await card();
+  page.navigator.userAgent = "iPhone";
   page.navigator.clipboard.write = async () => { throw Error("Permission denied"); };
   await page.click("x");
-  assert.match(page.status.textContent, /download/i);
-  assert.ok(page.status.children.some(el => el.href?.startsWith("https://x.com/")));
+  assert.match(page.status.textContent, /Couldn’t copy/);
   page.advance();
-  assert.equal(page.visits.length, 0);
+  assert.equal(page.visits[0].hostname, "x.com");
+  assert.equal(page.shared.length, 0);
 });
 
 test("a late clipboard result cannot open a composer for another view", async () => {
@@ -144,5 +145,20 @@ test("closing or switching the card cancels pending navigation", async () => {
     cancel(page);
     page.advance();
     assert.equal(page.visits.length, 0);
+  }
+});
+
+test("rankings count mint days once and keep rank-only rows private", async () => {
+  const page = await card();
+  const [mini, days, streak] = page.activity({activity:"006526060"});
+  assert.equal(days.textContent, 5);
+  assert.equal(streak.textContent, "4 days");
+  assert.equal(mini.children.length, 1);
+  assert.match(mini.title, /2 days with tokens · 3 days with activity only/);
+  for (const row of [{}, {anonymous:true,activity:"0665"}]) {
+    const [cell, count, best] = page.activity(row);
+    assert.equal(cell.children.length, 0);
+    assert.equal(count.textContent, "—");
+    assert.equal(best.textContent, "—");
   }
 });
