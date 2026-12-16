@@ -183,7 +183,9 @@ function draw() {
     stamp.title = "Scan cutoff · " + row.through + " UTC";
     amount.append(stamp);
     const action = element("td", null, "export");
-    const card = element("button", "↗", "card-button");
+    const card = element("button", null, "card-button");
+    card.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M4 20 20 4M7 4h13v13"/></svg>';
     card.setAttribute("aria-label", "View " + row.name + "’s public card");
     card.setAttribute("aria-haspopup", "dialog");
     card.setAttribute("aria-controls", "share");

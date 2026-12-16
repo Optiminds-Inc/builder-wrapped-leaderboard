@@ -52,8 +52,9 @@ test("the public page only offers the coding-agent flow for new entries", () => 
   assert.doesNotMatch(html, /<form|type="file"|id="(source|open|terminal|rank-form|inline-total)"|Public board|Import report/i);
   assert.match(html, /Copy AI prompt to get your rank/);
   assert.match(html, /Paste into Codex, Claude Code, Antigravity, or any coding agent/);
+  assert.match(html, /Use your main computer for the most complete report/);
   assert.doesNotMatch(html, /<footer|<select|id="(count|year|eyebrow|notice)"|>Rankings</i);
-  assert.match(html, /<button id="rules".*aria-label="How it works"/);
+  assert.match(html, /<button id="rules"[^>]*aria-controls="help">How it works<\/button>/);
   assert.doesNotMatch(html, /id="sample"|Try demo|id="switch"/);
   const script = read("app.js");
   for (const token of ["Honor pledge","--include-activity","--share-details","activity-only days","--avatar","--x","--tiktok","--rank","--anonymous","explicit approval"]) {
