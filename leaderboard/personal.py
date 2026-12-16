@@ -63,19 +63,28 @@ def make_report(year, through, tokens, home):
     return report
 
 
-def files(roots, suffix):
+_SUFFIXES = {"codex": (".jsonl", ".jsonl.zst"), "claude": (".jsonl",), "cursor": (".csv",)}
+
+
+def _source_files(root, suffixes):
+    return (p for suffix in suffixes for p in root.rglob("*" + suffix)
+            if p.is_file() and not p.is_symlink())
+
+
+def files(roots, *suffixes):
     paths = set()
+    formats = " or ".join(suffixes)
     for root in roots:
         root = root.expanduser()
-        if root.is_file() and root.suffix.lower() == suffix:
+        if root.is_file() and root.name.lower().endswith(suffixes):
             paths.add(root.resolve())
         elif root.is_dir():
-            items = {p.resolve() for p in root.rglob("*" + suffix) if p.is_file() and not p.is_symlink()}
+            items = {p.resolve() for p in _source_files(root, suffixes)}
             if not items:
-                raise ValueError(f"No {suffix} files in one selected directory.")
+                raise ValueError(f"No {formats} files in one selected directory.")
             paths.update(items)
         else:
-            raise ValueError(f"Select a valid {suffix} file or directory.")
+            raise ValueError(f"Select a valid {formats} file or directory.")
     return sorted(paths)
 
 
@@ -89,7 +98,7 @@ def discover():
     projects = Path.home() / ".claude" / "projects"
     roots = {"codex": [base / "sessions", base / "archived_sessions"], "claude": [projects]}
     result = {key: [p for p in candidates if p.is_dir() and not p.is_symlink()
-                    and next(p.rglob("*.jsonl"), None)] for key, candidates in roots.items()}
+                    and next(_source_files(p, _SUFFIXES[key]), None)] for key, candidates in roots.items()}
     result["antigravity"] = antigravity.discover()
     result.update(native.discover())
     return {key: value for key, value in result.items() if value}
@@ -149,8 +158,7 @@ def scan(args, home):
         callback = capture if args.card else None
         if key in ("codex", "claude", "cursor"):
             parser = {"codex": codex, "claude": claude, "cursor": cursor}[key]
-            result = parser.collect(files(roots, ".csv" if key == "cursor" else ".jsonl"),
-                                    year, end, on_event=callback)
+            result = parser.collect(files(roots, *_SUFFIXES[key]), year, end, on_event=callback)
         elif key == "antigravity":
             result = antigravity.collect(roots, year, end, on_event=callback)
         else:
@@ -163,11 +171,18 @@ def scan(args, home):
     print(f"Total: {total:,} tokens. Nothing has been submitted.")
     if args.card:
         data = stats.export(year, end, total, args.card_name or "")
+        extra = []
+        if getattr(args, "include_activity", False):
+            from .activity import collect_activity
+            extra = sorted(collect_activity(year, end.isoformat()) - data["days"].keys())
+            if extra:
+                data["activeOnly"] = extra
+            print(f"Activity · {len(data['days'])} measured days · {len(extra)} more with activity only (no tokens added).")
         data.update(profile)
         write_private(args.card, render(data))
         print("Models · " + " · ".join(f"{model} {count:,}" for model, count in data["models"]))
         peak = max(data["days"], key=data["days"].get)
-        print(f"Private card saved. {len(data['days'])} active days · Peak {peak} UTC ({data['days'][peak]:,} tokens).")
+        print(f"Private card saved. {len(data['days']) + len(extra)} active days · Peak {peak} UTC ({data['days'][peak]:,} tokens).")
     if args.out:
         report = make_report(year, end, total, home)
         write_private(args.out, json.dumps(report, indent=2) + "\n")

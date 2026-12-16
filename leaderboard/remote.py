@@ -6,7 +6,7 @@ import secrets
 
 from .personal import today, validate
 from .profile import validate_profile
-from .shared import encode_details
+from .shared import activity_strip, encode_details
 
 DOCUMENTS = "projects/rook-build-home/databases/(default)/documents"
 
@@ -123,7 +123,9 @@ def sync(call, uid, year, report, name, *, profile=None, details=None):
     if details is not None:
         if name is None or report is None:
             raise ValueError("Only a named public entry can share usage details.")
-        profile = {**profile, "details": encode_details(details, report)}
+        encoded = encode_details(details, report)
+        profile = {**profile, "details": encoded,
+                   "activity": activity_strip(details["days"], report["through"], details.get("activeOnly", ()))}
     try:
         return _sync(call, uid, year, report, name, profile)
     except (KeyError, TypeError, AttributeError, IndexError):

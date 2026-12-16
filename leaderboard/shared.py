@@ -91,23 +91,47 @@ def _groups(key, rows, total, *, public=False):
     return [list(pair) for pair in groups]
 
 
+def _utc_date(day, through):
+    try:
+        stamp = date.fromisoformat(day)
+    except (ValueError, TypeError):
+        raise ValueError("Invalid UTC day in usage details.") from None
+    if stamp.isoformat() != day or day[:4] != through[:4] or day > through:
+        raise ValueError("Check daily counts and the UTC scan window.")
+    return stamp
+
+
+def _active_dates(active_only, days, through):
+    """No date can be counted both as usage and as activity without usage."""
+    seen = set(days)
+    dates = []
+    for day in active_only:
+        stamp = _utc_date(day, through)
+        if day in seen:
+            raise ValueError("Activity-only dates must be unique and separate from token days.")
+        seen.add(day)
+        dates.append(stamp)
+    return dates
+
+
 def encode_details(details, report):
     """Validate again at the public write boundary, including direct sync callers."""
-    if not isinstance(details, dict) or details.keys() != {"days", "tools", "models"}:
+    if not isinstance(details, dict) or details.keys() - {"activeOnly"} != {"days", "tools", "models"}:
         raise ValueError(INVALID)
     days, total = details["days"], report["tokens"]
     if not isinstance(days, dict) or not 1 <= len(days) <= 366 or not _positive(total):
         raise ValueError(INVALID)
     for day, count in days.items():
-        try:
-            stamp = date.fromisoformat(day)
-        except (ValueError, TypeError):
-            raise ValueError("Invalid UTC day in usage details.") from None
-        if (stamp.isoformat() != day or stamp.year != report["year"]
-                or day > report["through"] or not _positive(count)):
+        if _utc_date(day, report["through"]).year != report["year"] or not _positive(count):
             raise ValueError("Check daily counts and the UTC scan window.")
     if sum(days.values()) != total:
         raise ValueError("Daily counts must match the scan.")
+    if "activeOnly" in details:
+        dates = details["activeOnly"]
+        if not isinstance(dates, list) or len(dates) + len(days) > 366:
+            raise ValueError(INVALID)
+        # These dates travel only as shade 6 in the opt-in activity strip.
+        _active_dates(dates, days, report["through"])
     data = {"days": dict(sorted(days.items()))}
     for key in ("tools", "models"):
         data[key] = _groups(key, details[key], total, public=True)
@@ -115,6 +139,21 @@ def encode_details(details, report):
     if len(encoded) > MAX_DETAILS:
         raise ValueError("The public summary is too large.")
     return encoded
+
+
+def activity_strip(days, through, active_only=()):
+    """Mirror card.js's inclusive quantiles, using only validated public days."""
+    counts = sorted(days.values())
+    cuts = [counts[(len(counts) - 1) * i // 5] for i in range(1, 5)]
+    end = date.fromisoformat(through)
+    start = date(end.year, 1, 1)
+    levels = ["0"] * ((end - start).days + 1)
+    for day, count in days.items():
+        offset = (date.fromisoformat(day) - start).days
+        levels[offset] = str(1 + sum(count >= cut for cut in cuts))
+    for stamp in _active_dates(active_only, days, through):
+        levels[(stamp - start).days] = "6"
+    return "".join(levels)
 
 
 def read_card(path: Path, report):
@@ -140,6 +179,8 @@ def read_card(path: Path, report):
             or any(summary.get(key) != report[key] for key in ("year", "through", "tokens"))):
         raise ValueError("The card year, UTC cutoff and token total must match the scan.")
     details = {"days": summary.get("days")}
+    if "activeOnly" in summary:
+        details["activeOnly"] = summary["activeOnly"]
     for key in ("tools", "models"):
         details[key] = _groups(key, summary.get(key), report["tokens"])
     encode_details(details, report)

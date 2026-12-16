@@ -115,12 +115,24 @@ try {
   const breakdown = {days: {"2024-05-01": 6000, "2024-05-12": 4000}, tools: [["Codex",10000]], models:[["GPT-5.2",7500],["Other",2500]]};
   const details = s(JSON.stringify(breakdown));
   await check("named aggregate data", a, updateProfile({details}), 200);
+  const activity = s("0".repeat(121) + "5" + "0".repeat(10) + "5");
+  await check("named activity data", a, updateProfile({details, activity}), 200);
+  const mixed = s("6" + "0".repeat(120) + "5" + "0".repeat(10) + "5");
+  await check("activity-only days with usage", a, updateProfile({details, activity:mixed}), 200);
+  await check("activity-only dates need opt-in details", a, updateProfile({activity:mixed}));
+  await check("cannot send activity without aggregate data", a, updateProfile({activity}));
+  for (const invalid of [
+    s(""), s("5".repeat(132)), s("5".repeat(134)), s("5".repeat(367)),
+    s("0".repeat(133)), s("6".repeat(133)), s("6".repeat(132) + "4"),
+    s("5".repeat(132) + "7"), s("5".repeat(132) + "x"), {integerValue:"5"}
+  ]) await check("invalid activity data", a, updateProfile({details, activity:invalid}));
   for(const invalid of ["", "{}", "x".repeat(14001), JSON.stringify({...breakdown, sources:["private"]}),
+      JSON.stringify({...breakdown,activeOnly:["2024-01-01"]}),
       JSON.stringify({...breakdown,days:{"2023-01-01":10000}}),
       JSON.stringify({...breakdown,tools:[["<script>",10000]]})]){
     await check("invalid aggregate data", a, updateProfile({details:s(invalid)}));
   }
-  const profile = { details, x: s("a_1"), tiktok: s("example.name"), avatar: s(avatar(2)) };
+  const profile = { details, activity, x: s("a_1"), tiktok: s("example.name"), avatar: s(avatar(2)) };
   for (const extra of [
     { x: s("") }, { x: s("@rook") }, { x: s("a".repeat(16)) }, { x: s("x\n") }, { x: { integerValue: "33" } },
     { tiktok: s("a") }, { tiktok: s("x".repeat(25)) }, { tiktok: s("a..b") }, { tiktok: s(".abc") },
@@ -156,6 +168,8 @@ try {
     del("names/rook"), put("names/" + alias.toLowerCase(), { uid: s(a) })
   ];
   await check("orphan old name", a, rename.filter((_, i) => i !== 2));
+  await check("deny anonymous activity", a,
+    [put("scores/" + aid, { ...score(alias, true), details, activity }), ...rename.slice(1)]);
   for (const key of Object.keys(profile)) {
     const withField = put("scores/" + aid, { ...score(alias, true), [key]: profile[key] });
     await check("deny profile on anonymous " + key, a, [withField, ...rename.slice(1)]);

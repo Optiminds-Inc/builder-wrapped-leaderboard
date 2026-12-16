@@ -39,11 +39,19 @@ service cloud.firestore {
           && value.matches('[{]"days":[{]' + day + '(,' + day + ')*[}],"tools":' + group + ',"models":' + group + '[}]');
       }
 
+      // 6 marks activity with no measured tokens. At least one day with
+      // measured usage still reaches shade 5.
+      function validActivity(data) {
+        return 'details' in data && data.activity is string
+          && data.activity.size() <= 366 && data.activity.size() == data.through.dayOfYear()
+          && data.activity.matches('[0-6]*5[0-6]*');
+      }
 
       function validProfile(data) {
         return data.anonymous
-          ? !data.keys().hasAny(['avatar', 'x', 'tiktok', 'details'])
+          ? !data.keys().hasAny(['avatar', 'x', 'tiktok', 'details', 'activity'])
           : (!('details' in data) || validDetails(data.details))
+            && (!('activity' in data) || validActivity(data))
             && (!('avatar' in data) || validAvatar(data.avatar))
             && (!('x' in data) || (data.x is string && data.x.matches('[A-Za-z0-9_]{1,15}')))
             && (!('tiktok' in data) || (data.tiktok is string && data.tiktok.size() >= 2
@@ -51,7 +59,7 @@ service cloud.firestore {
       }
 
       function validScore(data) {
-        return data.keys().hasOnly(['name', 'anonymous', 'tokens', 'through', 'avatar', 'x', 'tiktok', 'details'])
+        return data.keys().hasOnly(['name', 'anonymous', 'tokens', 'through', 'avatar', 'x', 'tiktok', 'details', 'activity'])
           && data.name is string && data.name == data.name.trim()
           && data.name.matches('[\\p{L}\\p{N}_. -]{1,32}')
           && !(data.name in ['.', '..']) && !data.name.matches('__.*__')

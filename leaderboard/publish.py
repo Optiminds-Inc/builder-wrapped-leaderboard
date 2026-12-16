@@ -169,7 +169,9 @@ def run(args, home):
                 extras.append(f"{label} @{profile[key]}")
         print("Public profile · " + (" · ".join(extras) or "No avatar or social handles"))
         if details is not None:
-            print(f"Public details · Exact daily UTC token counts for {len(details['days'])} active days.")
+            print(f"Public details · Exact daily UTC token counts for {len(details['days'])} measured days.")
+            if details.get("activeOnly"):
+                print(f"Public activity · {len(details['activeOnly'])} additional dates with unknown token counts.")
             for key in ("tools", "models"):
                 print("Public " + key + " · " + " · ".join(f"{label} {n:,}" for label, n in details[key]))
         else:

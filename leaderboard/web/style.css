@@ -28,14 +28,13 @@ header { padding: 24px 0; border-bottom: 1px solid #4d4e48 }
 .brand i { width: 31px; height: 31px; background: repeating-conic-gradient(var(--ink) 0deg 6deg, transparent 6deg 15deg); border-radius: 50%; position: relative }
 .brand i:after { position: absolute; content: ""; inset: 33%; background: var(--ink); border-radius: 50% }
 .context { gap: 22px; color: var(--sub); font-size: 14px }
-#repo { display: inline-flex; align-items: baseline; gap: 6px; color: var(--ink); text-decoration: none; border-left: 1px solid #4d4e48; padding-left: 22px }
+#repo { display: inline-flex; align-items: baseline; gap: 6px; color: var(--ink); text-decoration: none }
 #repo:hover { text-decoration: underline }
 #repo span { font-size: .94em }
-#sample, th, .you { font: 12px/1.3 var(--mono); letter-spacing: 1.25px; text-transform: uppercase }
+th, .you { font: 12px/1.3 var(--mono); letter-spacing: 1.25px; text-transform: uppercase }
 .hero { display: flex; align-items: center; min-height: 282px; position: relative; border-bottom: 1px solid #4d4e48; isolation: isolate }
 .hero-text { width: 59%; padding: 34px 0 37px }
 #seal { width: 48%; max-height: 335px; position: absolute; right: -1.8%; pointer-events: none; z-index: -1 }
-#sample { margin-bottom: 14px; color: #d2fa91 }
 h1 { font: 400 clamp(56px,7.5vw,98px)/.92 var(--serif); margin: 0 0 26px -.025em; letter-spacing: -.065em }
 h1 em { display: block; font-weight: 400 }
 #standings { padding: 26px 0 56px }
@@ -54,10 +53,13 @@ html[data-hosted] #empty { text-align: left; padding: 18px 0; margin-bottom: 0; 
 table { width: 100%; border-collapse: collapse; table-layout: fixed }
 th, td { padding: 16px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400 }
 th { padding: 0 0 12px; font-size: 11px; color: var(--sub) }
-th:first-child { width: 10% }
-th:nth-last-child(2), td:nth-last-child(2) { width: 24%; text-align: right }
-.scale { width: 28% }
-#results:not(:has(tbody tr + tr)) .scale { display: none }
+th:first-child { width: 7% }
+th:nth-last-child(2), td:nth-last-child(2) { width: 18%; text-align: right }
+.activity { width: 26%; padding-right: 1%; color: var(--sub) }
+.activity svg { display: block; width: 100% }
+.days, .streak { width: 12%; text-align: right }
+td.days, td.streak { font: 15px var(--mono); letter-spacing: -.4px }
+.mobile-activity { display: none }
 td:first-child, td:nth-last-child(2) { font: 15px var(--mono); letter-spacing: -.5px; font-variant-numeric: tabular-nums }
 td:first-child { color: var(--sub); padding-left: 6px }
 tr.winner td { color: var(--ink); font-weight: 650 }
@@ -69,9 +71,6 @@ tr.mine { background: #191a17 }
 .you { font-size: 10px; border: 1px solid #64645f; border-radius: 4px; padding: 2px 4px }
 .builder { font-size: 18px; gap: 12px; padding-right: 12px; letter-spacing: -.45px; overflow-wrap: anywhere }
 .builder svg { flex-shrink: 0; width: 30px; height: 30px }
-.track { background: #262723; height: 7px; width: 100%; border-radius: 1px }
-.track i { display: block; height: 100%; background: repeating-linear-gradient(115deg,#c1c1b8 0 1.3px,transparent 1.3px 3px); min-width: 1px }
-.winner .track i { background: var(--ink) }
 dialog {
   width: min(495px, 94vw); max-height: 94dvh; background: #161715; color: var(--ink);
   padding: 28px; border: 1px solid #4c4c44; border-radius: 16px;
@@ -91,7 +90,7 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
 #rules { flex: none; width: 28px; height: 28px; border: 1px solid #686962; border-radius: 50%; font-size: 15px }
 #rules:hover { border-color: var(--ink); color: var(--ink) }
 #manage { margin-bottom: 18px; font-size: 14px; color: var(--sub) }
-.export { width: 8%; text-align: right }
+.export { width: 7%; text-align: right }
 .card-button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid #55564b; font-size: 21px; font-weight: 400 }
 .card-button:hover { background: var(--ink); color: var(--dark) }
 #share {
@@ -147,6 +146,14 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
 .social { display: flex; gap: 6px 12px; flex-wrap: wrap; margin-top: 3px }
 .social a { font-weight: 400; color: #cbcabb; font-size: 12px; letter-spacing: 0; text-decoration: none }
 .social a:hover { color: #d2fa91 }
+@media(max-width: 1000px) {
+  th { font-size: 10px; letter-spacing: .65px }
+  td.days, td.streak, td:nth-last-child(2) { font-size: 13px }
+  .builder { font-size: 16px; gap: 8px }
+  .builder img { width: 34px; height: 34px }
+  .activity { width: 22% }
+  th:nth-last-child(2), td:nth-last-child(2) { width: 20% }
+}
 @media(max-width: 760px) {
   body { width: 91vw }
   header { padding: 20px 0 }
@@ -154,7 +161,6 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   .brand i { width: 24px; height: 24px }
   .context { gap: 12px; font-size: 12px }
   #repo { padding-left: 10px; gap: 3px }
-  #switch[hidden] + #repo { border: none }
   .hero { min-height: 231px }
   .hero-text { width: 100%; padding: 26px 0 25px }
   #seal { width: 43%; right: -2%; top: 6%; opacity: .90; mask-image: linear-gradient(to right,transparent 0%, #000 38%) }
@@ -163,8 +169,8 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   h2 { font-size: 24px; letter-spacing: -.9px }
   .primary { padding: 11px 14px; font-size: 13px }
   #copy-prompt { padding: 14px 20px; font-size: 15px }
-  th:first-child { width: 12% }
-  th:nth-last-child(2), td:nth-last-child(2) { width: 38% }
+  th:first-child { width: 36px }
+  th:nth-last-child(2), td:nth-last-child(2) { width: min(36%, 140px) }
   th { font-size: 10px }
   td { padding: 14px 0 }
   td:first-child, td:nth-last-child(2) { font-size: 13px; overflow-wrap: anywhere }
@@ -173,13 +179,14 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   .builder img { width: 31px; height: 31px }
   .social { gap: 3px 8px }
   .social a { font-size: 11px }
-  .scale, .you { display: none }
+  .activity, .days, .streak, .you { display: none }
+  .mobile-activity { display: block; margin-top: 3px; color: var(--sub); font: 11px/1.3 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: -.15px }
   #quick { gap: 12px }
   #quick p { font-size: 13px; max-width: min(100%, 390px) }
   #prompt { font-size: 14px; padding-left: 12px }
   dialog { padding: 20px }
   #rules { width: 25px; height: 25px; font-size: 13px }
-  .export { width: 13% }
+  .export { width: 46px }
   .card-button { width: 34px; height: 34px; font-size: 18px }
   td time { font-size: 10px }
 }
@@ -201,5 +208,5 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   #quick p { font-size: 12px }
   .builder img { width: 26px; height: 26px }
   td:nth-last-child(2) { font-size: 12px }
-  .export { width: 16% }
+  .export { width: 42px }
 }

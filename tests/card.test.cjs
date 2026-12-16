@@ -22,6 +22,17 @@ test("earliest tied peak and exact halfway count as milestones", () => {
   assert.equal(WrappedCard.board, "https://rook.build/wrapped/");
 });
 
+test("activity-only dates extend a streak without changing recorded token metrics", () => {
+  const data = {tokens: 12400, days: {"2024-03-01":11900, "2024-02-28":500}};
+  const before = WrappedCard.timeline(data);
+  const activeOnly = ["2024-02-29","2024-02-27","2024-02-29","2024-03-01"];
+  const t = WrappedCard.timeline({...data, activeOnly});
+  assert.deepEqual(t.days, ["2024-02-27","2024-02-28","2024-02-29","2024-03-01"]);
+  assert.equal(t.longest, 4);
+  assert.deepEqual(t.activeOnly, new Set(["2024-02-27","2024-02-29"]));
+  for (const key of ["peak", "half", "months", "milestones"]) assert.deepEqual(t[key], before[key]);
+});
+
 test("profile links use only opted-in handles and fixed social hosts", () => {
   const profile = {x:"someone_01",tiktok:"tiktok.user"};
   assert.deepEqual(WrappedCard.socials(profile), [
@@ -43,12 +54,62 @@ test("the public page only offers the coding-agent flow for new entries", () => 
   assert.match(html, /Paste into Codex, Claude Code, Antigravity, or any coding agent/);
   assert.doesNotMatch(html, /<footer|<select|id="(count|year|eyebrow|notice)"|>Rankings</i);
   assert.match(html, /<button id="rules".*aria-label="How it works"/);
-  assert.match(html, /id="sample" hidden>Demo/);
+  assert.doesNotMatch(html, /id="sample"|Try demo|id="switch"/);
   const script = read("app.js");
-  for (const token of ["Honor pledge","--avatar","--x","--tiktok","--rank","--anonymous","explicit approval"]) {
+  for (const token of ["Honor pledge","--include-activity","--share-details","activity-only days","--avatar","--x","--tiktok","--rank","--anonymous","explicit approval"]) {
     assert.ok(script.includes(token));
   }
   assert.doesNotMatch(script, /board\("POST"/);
+});
+
+function paintCard(data, mode) {
+  const lines = [], boxes = [], dots = [];
+  const ctx = new Proxy({
+    fillText(text, x, y, maxWidth) { lines.push({text, x, y, maxWidth}); },
+    fillRect(x, y, w, h) { boxes.push({x, y, w, h, color:this.fillStyle}); },
+    arc(x,y) { dots.push({x, y, color:this.fillStyle}); },
+    createLinearGradient: () => ({addColorStop() {}})
+  }, {get: (target, key) => target[key] ?? (() => {})});
+  const canvas = {getContext: () => ctx};
+  WrappedCard.paint(canvas, data, mode);
+  return {canvas, lines, boxes, dots};
+}
+
+test("Activity is the default and distinguishes unknown, absent and counted days", () => {
+  const data = {year:2026, through:"2026-01-04", tokens:1200, tools:[], models:[],
+    days:{"2026-01-02":200,"2026-01-04":1000}};
+  const extra = {...data, activeOnly:["2026-01-01"]};
+  const cells = card => card.boxes.filter(b => b.y>=705 && b.y<858).map(b => b.color);
+  const original = paintCard(data);
+  const calendar = paintCard(extra);
+  const labels = calendar.lines.map(l => l.text);
+  assert.ok(labels.includes("ACTIVITY"));
+  assert.ok(labels.includes("3 active days   /   2-day best streak"));
+  assert.equal(labels[labels.indexOf("FIRST ACTIVE")+1], "Jan 1");
+  assert.ok(labels.includes("Active · tokens unknown"));
+  assert.ok(!original.lines.some(l => l.text.includes("unknown")));
+  assert.equal(cells(calendar)[0], "#65d6b2");
+  assert.equal(cells(calendar)[2], "#242720");
+  assert.deepEqual(cells(calendar).slice(1), cells(original).slice(1));
+  const daily = paintCard(extra, "day");
+  assert.equal(daily.dots.filter(d => d.color === "#65d6b2").length, 1);
+  assert.ok(daily.boxes.every(b => Number.isFinite(b.h)));
+});
+
+test("every card labels the report year without running into the QR", () => {
+  for (const mode of ["calendar", "month", "day", "total"]) {
+    const year = mode === "total" ? 2026 : 2024;
+    const through = year + "-03-01";
+    const data = {year, through, tokens: 100, rank: 1};
+    if (mode !== "total") Object.assign(data, {days: {[through]: 100}, tools: [], models: []});
+    const {canvas, lines} = paintCard(data, mode);
+    const index = lines.findIndex(line => line.text === "Scan to get your");
+    assert.ok(index >= 0);
+    const title = lines[index + 1];
+    assert.equal(title.text, "AI usage report for " + year);
+    assert.ok(title.y > lines[index].y);
+    assert.ok(title.x + title.maxWidth < canvas.width - 68 - 220);
+  }
 });
 
 test("QR paints only lime ink, with clear gaps and no backing plate", () => {

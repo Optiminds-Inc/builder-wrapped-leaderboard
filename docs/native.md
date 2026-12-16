@@ -2,7 +2,27 @@
 
 These readers use your computer's existing records. No provider login or network request is needed. JSON session files can contain private conversations. The scanner parses the files locally and keeps only event keys, dates, token counts and model labels for accounting. Choose only your own records. Different tools can record the same underlying requests, so avoid overlapping imports.
 
-All dates are UTC. A model appears in the local breakdown only when the record supplies it. Missing periods stay missing. Equal event keys with inconsistent dates, totals or models stop the scan to avoid guessing.
+Timestamps are converted to UTC. Date-only Claude Code summaries keep their recorded calendar date. A model appears in the local breakdown only when the record supplies it. Missing periods stay missing. Equal event keys with inconsistent dates, totals or models stop the scan to avoid guessing.
+
+## Codex
+
+Discovery checks `sessions/` and `archived_sessions/` under `$CODEX_HOME` or `~/.codex`. Both `.jsonl` and `.jsonl.zst` rollouts use the same accounting. The reader prefers completed response IDs, uses session counters as a fallback and skips inherited events in recognized forks. Replayed events in an archive and a plain file count once. A corrupt or truncated archive stops the scan.
+
+## Claude Code
+
+The scanner reads project JSONL under `~/.claude/projects` and keeps the largest consistent snapshot of each assistant message. Cache reads and writes follow the reported counters. When a record reports zero cache writes alongside positive subtotals, the scanner warns and uses zero for those writes. This can understate usage.
+
+## Additional activity evidence
+
+Use `--include-activity` with `--scan --auto --card` only if the local histories belong to you. This option checks the following locations independently of the paths used for token counting.
+
+| Source | Evidence used for a calendar date |
+| --- | --- |
+| Claude Code | A timestamp in `history.jsonl`, a positive daily session or message count in `stats-cache.json`, or a recorded prompt submission in a project’s `skill-injections.jsonl` |
+| Cursor | Both user and assistant messages on the same UTC day in the local `User/globalStorage/state.vscdb` |
+| Codex | An entry in `history.jsonl` or a CLI or VS Code thread start with an initial user message in `state_*.sqlite` |
+
+Only distinct dates without measured tokens are added. File modification times do not qualify. Missing records can leave a date unlit. Local history can cover multiple accounts. On a shared profile, skip these automatic checks and select your personal files explicitly.
 
 ## Kimi Code
 
