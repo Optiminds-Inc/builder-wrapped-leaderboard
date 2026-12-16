@@ -104,6 +104,7 @@ def write_private(path, text):
 def scan(args, home):
     from . import antigravity, claude, codex, cursor, external, native
     from .insights import Summary, render
+    from .profile import profile_fields
 
     year = args.year if args.year is not None else today().year
     if not 2020 <= year <= today().year:
@@ -118,6 +119,7 @@ def scan(args, home):
     outputs = [p.expanduser().resolve() for p in (args.out, args.card) if p]
     if len(set(outputs)) != len(outputs) or any(p.exists() for p in outputs):
         raise FileExistsError
+    profile = profile_fields(args) if args.card else {}
     imports = {}
     for pair in args.usage or []:
         label, sep, source = pair.partition("=")
@@ -161,6 +163,7 @@ def scan(args, home):
     print(f"Total: {total:,} tokens. Nothing has been submitted.")
     if args.card:
         data = stats.export(year, end, total, args.card_name or "")
+        data.update(profile)
         write_private(args.card, render(data))
         print("Models · " + " · ".join(f"{model} {count:,}" for model, count in data["models"]))
         peak = max(data["days"], key=data["days"].get)

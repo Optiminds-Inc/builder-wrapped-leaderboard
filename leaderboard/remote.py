@@ -5,6 +5,7 @@ import re
 import secrets
 
 from .personal import today, validate
+from .profile import validate_profile
 
 DOCUMENTS = "projects/rook-build-home/databases/(default)/documents"
 
@@ -31,7 +32,7 @@ def _strings(**values):
     return {key: {"stringValue": value} for key, value in values.items()}
 
 
-def _sync(call, uid, year, report, name):
+def _sync(call, uid, year, report, name, extras):
     base = f"/wrappedYears/{year}"
     owner_path = f"{base}/owners/{uid}"
     user = call("GET", owner_path)
@@ -83,7 +84,7 @@ def _sync(call, uid, year, report, name):
         name = "Anon-" + secrets.token_hex(4).upper()
     new_key = name.lower()
     score = {
-        **_strings(name=name),
+        **_strings(name=name, **extras),
         "anonymous": {"booleanValue": anonymous},
         "tokens": {"integerValue": str(report["tokens"])},
         "through": {"timestampValue": report["through"] + "T00:00:00Z"},
@@ -103,7 +104,7 @@ def _sync(call, uid, year, report, name):
     return {"name": name, "tokens": report["tokens"], "through": report["through"]}
 
 
-def sync(call, uid, year, report, name):
+def sync(call, uid, year, report, name, *, profile=None):
     """Publish or update an entry. A missing report explicitly requests withdrawal."""
     if type(year) is not int or not 2020 <= year <= today().year:
         raise ValueError("Choose a valid year.")
@@ -111,9 +112,14 @@ def sync(call, uid, year, report, name):
         raise ValueError("Invalid board session.")
     if name is not None and (not valid_name(name) or report is None):
         raise ValueError("Choose a valid public display name.")
+    if profile is None:
+        profile = {}
+    validate_profile(profile)
+    if profile and name is None:
+        raise ValueError("Only a named public entry can include profile fields.")
     if report is not None:
         validate(report, year)
     try:
-        return _sync(call, uid, year, report, name)
+        return _sync(call, uid, year, report, name, profile)
     except (KeyError, TypeError, AttributeError, IndexError):
         raise ValueError("Unexpected board response. Check your entry before retrying.") from None

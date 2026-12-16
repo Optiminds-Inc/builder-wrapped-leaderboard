@@ -12,6 +12,7 @@ import tempfile
 from urllib.parse import quote, urlencode
 
 from .personal import FORMAT, today, validate
+from .profile import profile_fields
 from .remote import DOCUMENTS, sync, valid_name
 
 SITE = "rook.build"
@@ -145,12 +146,22 @@ def read_report(path, home):
 
 
 def run(args, home):
+    profile = {}
     if args.publish is not None:
         if args.name is not None and not valid_name(args.name):
             raise ValueError("Choose a nickname of 1–32 letters, digits, spaces, dots, underscores or hyphens. Anon- is reserved.")
         report = read_report(args.publish, home)
         year = report["year"]
+        profile = profile_fields(args)
         print(f"Public on {URL}  {args.name or 'Random alias'} · {report['tokens']:,} tokens through {report['through']} UTC")
+        extras = []
+        if "avatar" in profile:
+            extras.append("160px avatar")
+        for key, label in (("x", "X"), ("tiktok", "TikTok")):
+            if key in profile:
+                extras.append(f"{label} @{profile[key]}")
+        print("Public profile · " + (" · ".join(extras) or "No avatar or social handles"))
+        print("Publishing replaces any earlier profile. Omitted fields will be removed.")
         print("A private yearly profile hash prevents duplicate entries. Keep your CLI identity to edit or leave.")
     else:
         year, report = args.withdraw, None
@@ -167,7 +178,7 @@ def run(args, home):
             raise ValueError("Unexpected resource path.")
         return request(DB, "/v1/" + DOCUMENTS + quote(path, safe="/:"), method, data, access)
 
-    result = sync(call, uid, year, report, args.name)
+    result = sync(call, uid, year, report, args.name, profile=profile)
     if result is None:
         print(f"No public CLI entry remains for {year}.")
     else:

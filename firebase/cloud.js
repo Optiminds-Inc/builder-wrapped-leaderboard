@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { initializeAuth, browserLocalPersistence, signInAnonymously } from "firebase/auth";
+import { initializeAuth, browserLocalPersistence } from "firebase/auth";
 import { getFirestore, setLogLevel } from "firebase/firestore/lite";
 import { accessBoard } from "./standings.js";
 
@@ -23,20 +23,13 @@ async function board(year, method = "GET", body) {
       ready = null;
       throw error;
     }));
-    if (method === "POST" && !auth.currentUser) {
-      if (!body?.consent || !body.personal || !body.report) throw new Error("Confirm a personal scan first.");
-      // An ephemeral identity would strand a public entry on reload.
-      localStorage.setItem("bw.storage-check", "1");
-      localStorage.removeItem("bw.storage-check");
-      await signInAnonymously(auth);
-    }
+    // No web creation or score updates. Existing web owners can still withdraw.
+    if (method !== "GET" && method !== "DELETE") throw new Error("Use the local scanner to join.");
     return await accessBoard(db, auth.currentUser?.uid, year, method, body, () => { committed = true; });
   } catch (error) {
     if (committed) throw new Error("Your change was saved. Reload to see the updated board.");
     if (error.code === "permission-denied") {
-      throw new Error(method === "POST" ?
-        "Couldn’t save. Check the scan date, choose a unique name and use the browser that first shared this report." :
-        "Couldn’t access this entry. Reload in the browser you used to join.");
+      throw new Error("Couldn’t access this entry. Reload in the browser you used to join.");
     }
     if (error.name === "FirebaseError") {
       throw new Error("The leaderboard is temporarily unavailable. Check your connection and try again.");

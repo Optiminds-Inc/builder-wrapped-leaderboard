@@ -8,18 +8,18 @@
 <style>
 *{box-sizing:border-box}body{background:#191a18;color:#f4f2e8;margin:0;font:16px/1.4 system-ui,sans-serif}
 main{max-width:720px;width:94%;margin:2em auto}nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}
-button,input,select{background:#232520;border:1px solid #595b53;border-radius:22px;color:inherit;font:inherit;padding:10px 14px;min-width:0}
-input{flex:1;width:155px}button{background:#f4f2e8;color:#0c0d0c;cursor:pointer;font-weight:600}
+button,select{background:#232520;border:1px solid #595b53;border-radius:22px;color:inherit;font:inherit;padding:10px 14px;min-width:0}
+button{background:#f4f2e8;color:#0c0d0c;cursor:pointer;font-weight:600}
 canvas{display:block;width:100%;height:auto;border-radius:12px}summary,a{cursor:pointer;color:#d2fa91}
 footer{justify-content:space-between;color:#bfbfb4;font-size:14px}details{padding:16px 0;border-bottom:1px solid #4c4e47}
 table{width:100%;margin-top:10px;font-variant-numeric:tabular-nums}td:last-child{text-align:right}
-@media(max-width:500px){input{flex-basis:100%}button{flex:1}main{margin:1em auto}}
+@media(max-width:500px){button{flex:1}main{margin:1em auto}}
 </style>
 <main>
-<nav><input id="nickname" aria-label="Name on this card" placeholder="Your display name" maxlength="32">
+<nav>
 <select id="period" aria-label="Chart period"><option value="month">Monthly</option><option value="day">Daily</option><option value="calendar">Calendar</option></select>
-<button id="png">Save PNG ↓</button></nav>
-<canvas id="poster" width="1200" height="1500" aria-label="Annual usage and milestones"></canvas>
+<button id="png" disabled>Save PNG ↓</button></nav>
+<canvas id="poster" width="1200" height="1540" aria-label="Annual usage and milestones"></canvas>
 <footer><span>Private · Share only what you choose.</span><a href="https://rook.build/wrapped/" rel="noreferrer">Leaderboard ↗</a></footer>
 <section id="tables"></section>
 </main>
@@ -27,10 +27,13 @@ table{width:100%;margin-top:10px;font-variant-numeric:tabular-nums}td:last-child
 <script>
 /*CARD_JS*/
 const data=JSON.parse(document.getElementById("summary").textContent);
-const canvas=document.getElementById("poster"), input=document.getElementById("nickname"), period=document.getElementById("period");
-input.value=data.name;
-function redraw(){WrappedCard.paint(canvas,{...data, name:input.value.trim()},period.value)}
-input.addEventListener("input",redraw);period.addEventListener("change",redraw);redraw();
+const canvas=document.getElementById("poster"), period=document.getElementById("period");
+WrappedCard.photo(data).then(avatar => {
+  const redraw = () => WrappedCard.paint(canvas, data, period.value, avatar);
+  period.addEventListener("change", redraw);
+  redraw();
+  document.getElementById("png").disabled = false;
+});
 document.getElementById("png").onclick=()=>WrappedCard.download(canvas,data.year);
 const timeline=WrappedCard.timeline(data);
 const months=timeline.months.map((n,i)=>[new Date(Date.UTC(data.year,i,1)).toLocaleDateString("en-US",{month:"long",timeZone:"UTC"}),n]);
