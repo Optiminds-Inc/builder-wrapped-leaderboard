@@ -47,3 +47,25 @@ test("the public page only offers the coding-agent flow for new entries", () => 
   }
   assert.doesNotMatch(script, /board\("POST"/);
 });
+
+test("QR paints only lime ink, with clear gaps and no backing plate", () => {
+  const boxes = [], dots = [], colors = [];
+  const gradient = {addColorStop: (_, color) => colors.push(color)};
+  const ctx = {
+    createLinearGradient: () => gradient,
+    save() {}, restore() {}, translate() {}, scale() {},
+    beginPath() {}, moveTo() {}, lineTo() {},
+    arc: (x, y, r) => dots.push([x, y, r]),
+    roundRect: (x, y, w, h) => boxes.push([x, y, w, h]),
+    fill() { assert.equal(this.fillStyle, gradient); },
+    stroke() { assert.equal(this.strokeStyle, gradient); }
+  };
+  WrappedCard.drawQR(ctx, 0, 0);
+  assert.equal(colors.length, 3);
+  assert.ok(colors.every(hex => parseInt(hex.slice(3, 5), 16) > 220));
+  assert.deepEqual(boxes, [[4.5,4.5,6,6], [22.5,4.5,6,6], [4.5,22.5,6,6]]);
+  assert.ok(dots.length > 100);
+  for (const [x, y, r] of dots) {
+    assert.ok(r < 2 && x-r >= 4 && y-r >= 4 && x+r <= 29 && y+r <= 29);
+  }
+});
