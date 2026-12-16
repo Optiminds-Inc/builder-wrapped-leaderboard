@@ -47,15 +47,13 @@
     <div class="dialog-head"><h2 id="card-title">Share card</h2><button class="close" aria-label="Close">×</button></div>
     <div class="card-frame">
       <canvas id="card-canvas" aria-label="Builder Wrapped score card"></canvas>
-      <div id="card-nav" role="group" aria-label="Change card" hidden>
-        <button type="button" id="card-prev" aria-label="Previous card" aria-controls="card-canvas">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
-        </button>
-        <button type="button" id="card-next" aria-label="Next card" aria-controls="card-canvas">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-        </button>
-        <span id="card-position" role="status"></span>
-      </div>
+    </div>
+    <div id="card-nav" role="group" aria-label="Change card" hidden>
+      <button type="button" data-view="calendar" aria-label="Activity" aria-controls="card-canvas"></button>
+      <button type="button" data-view="month" aria-label="Monthly" aria-controls="card-canvas"></button>
+      <button type="button" data-view="day" aria-label="Daily" aria-controls="card-canvas"></button>
+      <button type="button" data-view="total" aria-label="Rank" aria-controls="card-canvas"></button>
+      <span id="card-position" role="status"></span>
     </div>
     <div class="card-controls" role="group" aria-label="Save or share card">
       <button type="button" id="download" aria-label="Download PNG" title="Download PNG" disabled>

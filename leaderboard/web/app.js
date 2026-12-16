@@ -252,11 +252,9 @@ $("remove").onclick = async () => {
 
 let preview = 0;
 let activeCard, renderedFile;
-const cardLabels = {calendar:"Activity", month:"Monthly", day:"Daily", total:"Rank"};
-const views = Object.keys(cardLabels);
-function adjacentView(view, offset) {
-  return views[(views.indexOf(view) + offset + views.length) % views.length];
-}
+const dots = Array.from($("card-nav").querySelectorAll("button"));
+const views = dots.map(button => button.dataset.view);
+const cardLabels = Object.fromEntries(dots.map(button => [button.dataset.view, button.getAttribute("aria-label")]));
 const actions = Array.from($("share").querySelectorAll(".card-controls button"));
 
 function shareMessage(text = "") {
@@ -274,11 +272,7 @@ function renderCard() {
   setReady(false);
   shareMessage();
   if (details) {
-    for (const [id, offset] of [["card-prev",-1], ["card-next",1]]) {
-      const button = $(id);
-      button.dataset.view = adjacentView(view, offset);
-      button.setAttribute("aria-label", (offset < 0 ? "Previous" : "Next") + " card, " + cardLabels[button.dataset.view]);
-    }
+    for (const button of dots) button.setAttribute("aria-current", String(button.dataset.view === view));
     $("card-position").textContent = cardLabels[view] + ", " + (views.indexOf(view) + 1) + " of " + views.length;
   }
   const summary = view === "total";
@@ -371,35 +365,60 @@ async function showShare(row, index) {
 $("share").addEventListener("close", () => {
   if (!$("share") || $("share").open) return;
   preview++;
-  swipe = null;
+  endDrag();
   activeCard = renderedFile = null;
   $("card-canvas").width = 1200;
 });
 function stepCard(offset) {
-  if (!activeCard?.details || !$("share").open) return;
-  activeCard.view = adjacentView(activeCard.view, offset);
+  if (!activeCard?.details || !$("share").open || !offset) return;
+  const index = (views.indexOf(activeCard.view) + offset + views.length) % views.length;
+  activeCard.view = views[index];
   renderCard();
+  if (dots.includes(document.activeElement)) dots[index].focus({preventScroll:true});
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    canvas.animate([{transform:"translateX(" + (Math.sign(offset) * 24) + "px)", opacity:.75},
+      {transform:"translateX(0)", opacity:1}], {duration:160, easing:"ease-out"});
+  }
 }
-$("card-prev").onclick = () => stepCard(-1);
-$("card-next").onclick = () => stepCard(1);
+dots.forEach((button, index) => {
+  button.onclick = () => stepCard(index - views.indexOf(activeCard?.view));
+});
 $("share").addEventListener("keydown", event => {
   if (!activeCard?.details || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   event.preventDefault();
   stepCard(event.key === "ArrowLeft" ? -1 : 1);
 });
+
+// Capture the pointer only on the image. Vertical scrolling and pinch zoom
+// remain native, and a cancelled gesture must never switch the shared PNG.
+const canvas = $("card-canvas");
 let swipe;
-$("card-canvas").addEventListener("touchstart", event => {
-  swipe = activeCard?.details && event.touches.length === 1 ? event.touches[0] : null;
-}, {passive:true});
-$("card-canvas").addEventListener("touchcancel", () => { swipe = null; });
-$("card-canvas").addEventListener("touchend", event => {
-  if (!swipe) return;
-  const end = event.changedTouches[0];
-  const dx = end.clientX - swipe.clientX, dy = end.clientY - swipe.clientY;
+function endDrag() {
   swipe = null;
-  if (Math.abs(dx) >= 44 && Math.abs(dx) > 1.5 * Math.abs(dy)) stepCard(dx < 0 ? 1 : -1);
-}, {passive:true});
+  canvas.style.removeProperty("transform");
+}
+canvas.addEventListener("pointerdown", event => {
+  if (!activeCard?.details || !event.isPrimary || event.button !== 0) return endDrag();
+  swipe = {id:event.pointerId, x:event.clientX, y:event.clientY, ticket:preview};
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener("pointermove", event => {
+  if (event.pointerId !== swipe?.id) return;
+  const dx = event.clientX - swipe.x;
+  if (Math.abs(dx) > Math.abs(event.clientY - swipe.y)) {
+    canvas.style.transform = "translateX(" + Math.max(-40, Math.min(40, dx * .4)) + "px)";
+  }
+});
+canvas.addEventListener("lostpointercapture", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("pointerup", event => {
+  if (event.pointerId !== swipe?.id) return;
+  const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
+  const sameCard = preview === swipe.ticket;
+  endDrag();
+  if (sameCard && Math.abs(dx) >= 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) stepCard(dx < 0 ? 1 : -1);
+});
 
 function downloadCard() {
   if (!currentFile()) return;

@@ -104,21 +104,19 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
 #share .close { width: 40px; height: 40px; flex: none; margin-right: -7px; padding: 0 0 3px }
 #share .close:hover { color: var(--ink) }
 #card-canvas { display: block; width: 100%; height: auto; border-radius: 12px }
-#share.details { width: min(568px, 96vw, max(306px, calc((96dvh - 104px) * .779))) }
-.card-frame { position: relative; margin-bottom: 16px }
-#share.details #card-canvas { touch-action: pan-y pinch-zoom }
-#card-nav button {
-  position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 60px;
-  display: flex; align-items: center; color: rgba(244,242,232,.54);
-  transition: color .15s ease; border-radius: 8px;
+#share.details { width: min(568px, 96vw, max(306px, calc((96dvh - 118px) * .779))) }
+.card-frame { overflow: hidden; border-radius: 12px }
+#share.details #card-canvas { cursor: grab; touch-action: pan-y pinch-zoom; user-select: none }
+#share.details #card-canvas:active { cursor: grabbing }
+#card-nav[hidden] + .card-controls { margin-top: 16px }
+#card-nav { display: flex; justify-content: center; margin: 1px 0 3px }
+#card-nav button { display: grid; place-items: center; width: 24px; height: 32px; border-radius: 12px }
+#card-nav button::after {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: #575852;
+  transition: background-color .16s ease;
 }
-#card-nav button:is(:hover, :focus-visible, :active) { color: var(--ink) }
-#card-prev { left: calc(-1 * clamp(12px, 3.6vw, 20px)); justify-content: flex-start }
-#card-next { right: calc(-1 * clamp(12px, 3.6vw, 20px)); justify-content: flex-end }
-#card-nav svg {
-  width: clamp(18px, 5vw, 24px); fill: none; stroke: currentColor; stroke-width: 1.6;
-  stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
-}
+#card-nav button:is(:hover, :focus-visible)::after { background: #aaa9a0 }
+#card-nav button[aria-current=true]::after { background: #d2fa91 }
 #card-position { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .card-controls { display: flex; align-items: center; gap: clamp(6px, 2vw, 12px) }
 .card-controls button {
