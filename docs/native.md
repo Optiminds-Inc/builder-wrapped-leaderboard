@@ -1,6 +1,6 @@
 # Local usage records
 
-These readers use your computer's existing records. No provider login or network request is needed. JSON session files can contain private conversations. The scanner parses the files locally and keeps only event keys, dates, token counts and model labels for accounting. Choose only your own records. Different tools can record the same underlying requests, so avoid overlapping imports.
+Local readers work offline. The optional `--codex-cloud` comparison makes an account request using an existing Codex login. JSON session files can contain private conversations. The scanner parses the files locally and keeps only event keys, dates, token counts and model labels for accounting. Choose only your own records. Different tools can record the same underlying requests, so avoid overlapping imports.
 
 Timestamps are converted to UTC. Date-only Claude Code summaries keep their recorded calendar date. A model appears in the local breakdown only when the record supplies it. Missing periods stay missing. Equal event keys with inconsistent dates, totals or models stop the scan to avoid guessing.
 
@@ -20,9 +20,17 @@ Use `--include-activity` with `--scan --auto --card` only if the local histories
 | --- | --- |
 | Claude Code | A timestamp in `history.jsonl`, a positive daily session or message count in `stats-cache.json`, or a recorded prompt submission in a project’s `skill-injections.jsonl` |
 | Cursor | Both user and assistant messages on the same UTC day in the local `User/globalStorage/state.vscdb` |
-| Codex | An entry in `history.jsonl` or a CLI or VS Code thread start with an initial user message in `state_*.sqlite` |
+| Codex | An entry in `history.jsonl` or a CLI or VS Code thread start with an initial user message in `state_*.sqlite`, or a dated follow-up with a matching user item in `thread_history_*.sqlite` at or after thread creation |
 
 Only distinct dates without measured tokens are added. File modification times do not qualify. Missing records can leave a date unlit. Local history can cover multiple accounts. On a shared profile, skip these automatic checks and select your personal files explicitly.
+
+## Private usage comparisons
+
+The scanner stores these comparisons only in the private HTML report. Measured totals, the calendar, rank, model shares and PNGs never use supplemental counts. Activity dates are collected independently. Opting into public Activity sharing discloses those local dates, including days without counts.
+
+- **Claude Code** checks version 2 of `~/.claude/stats-cache.json`. Each model’s summed daily input and output must match its recorded total. Dates use the original calendar labels. The table skips dates with measured Claude usage. Cache reads and writes cover the entire snapshot and can overlap with measured usage. They appear only if the interval fits inside the scan window. The scanner never splits cache totals across dates.
+- **Cursor** checks assistant messages with a usage identifier and positive integer input and output on days with both sides of a conversation. Duplicate IDs count once. Conflicting IDs are excluded. Dates with measured Cursor usage are skipped. Cache coverage is unknown. Use a personal usage CSV for ranked counts.
+- **Codex** requires explicit `--codex-cloud` with `--scan --auto --card`. A compatible `codex app-server` reads `account/usage/read` over standard input and output using the existing login. Only date labels and counts from `dailyUsageBuckets` enter the local comparison. No account IDs, lifetime fallback or provider response bodies are saved. Missing CLI support or sign-in, timeouts and malformed responses leave the local scan intact. The CLI never begins a sign-in flow. The comparison uses positive account days and native Codex measurements. A missing local count on the same date does not prove additional coding usage. No shared request IDs or matching time boundaries are assumed.
 
 ## Kimi Code
 

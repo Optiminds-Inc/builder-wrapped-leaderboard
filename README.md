@@ -10,7 +10,7 @@
 | :---: | :---: |
 | ![Activity card with a calendar, streak, tools and models](docs/screenshots/activity.png) | ![Monthly card showing how recorded token usage changes over the year](docs/screenshots/monthly.png) |
 
-**Why is January lit up on the left but empty on the right?** In this scan, Rook’s local history showed activity on 24 January days. None of those days had reliable token counts. They appear in mint on the calendar and contribute to the streak. The January bar stays empty, and the ranking gets no extra tokens.
+**Why does January have activity but no bar?** The calendar shows 24 active days. The remaining records don’t establish a reliable January token total. Monthly cards now show active days below the bars and mark months with activity alone as **N/A**. [Compare recovered counts privately](#recover-missing-usage) to see what survived.
 
 ## Get started with a coding agent
 
@@ -87,9 +87,25 @@ See [local record formats](docs/native.md) and [usage import examples](docs/usag
 | Mint | Evidence of activity with no reliable token count for that day. | No |
 | Dark | No qualifying record found. Actual usage may be unknown. | No |
 
-`--include-activity` works with `--scan --auto --card`. It checks Claude Code history, stats and prompt submissions, Codex history and thread starts, and dates with both user and assistant messages in Cursor. A mint day can extend a streak. Monthly totals, peak day, model shares and the halfway milestone use only measured tokens.
+`--include-activity` works with `--scan --auto --card`. It checks Claude Code history, stats and prompt submissions, Codex history, thread starts and follow-up turns, and dates with both user and assistant messages in Cursor. A mint day can extend a streak. Monthly totals, peak day, model shares and the halfway milestone use only measured tokens.
 
 **Rank** equals one plus the number of higher public totals for that year. Ties share a place, such as 1, 1, 3. Scores are self-reported. A checksum catches accidental edits. It cannot establish ownership or independently verify provider usage.
+
+## Recover missing usage
+
+Open the private HTML report and scroll below the card. **Coverage by month** compares active days with days that have at least one measured tool. A month can still be incomplete when a bar is visible.
+
+- **Local evidence.** With `--include-activity`, the scanner also checks for partial Cursor and Claude Code input/output counts. The report lists them separately on dates without measured usage for that tool. Cache totals spanning multiple days stay together.
+- **Optional online check.** If the installed Codex CLI is already signed into your own account and all automatic sources are yours, add `--codex-cloud` to request account totals by date. Without this flag the scan stays offline.
+
+```sh
+python3 -m leaderboard --scan --year 2026 --auto --include-activity \
+  --codex-cloud --card my-coverage-2026.html
+```
+
+The [Codex app server](https://learn.chatgpt.com/docs/app-server) may return only part of the year or no daily breakdown. Compare the local and account columns side by side. They may count the same requests under different dates or scopes. Even an account-only day can overlap a local day. **Never add the columns or their difference to your score.**
+
+The HTML file is private. Supplemental counts stay out of PNGs, ranking JSON and public details. If only activity or supplemental evidence survives, you get a private coverage report without a score, PNG or ranking JSON. See [how recovery works](docs/native.md#private-usage-comparisons).
 
 ## Privacy and publishing
 

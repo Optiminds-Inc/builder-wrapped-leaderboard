@@ -6,14 +6,26 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>My Builder Wrapped · Private report</title>
 <style>
-*{box-sizing:border-box}body{background:#191a18;color:#f4f2e8;margin:0;font:16px/1.4 system-ui,sans-serif}
+[hidden]{display:none!important}*{box-sizing:border-box}body{background:#191a18;color:#f4f2e8;margin:0;font:16px/1.4 system-ui,sans-serif}
 main{max-width:720px;width:94%;margin:2em auto}nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}
 button,select{background:#232520;border:1px solid #595b53;border-radius:22px;color:inherit;font:inherit;padding:10px 14px;min-width:0}
 button{background:#f4f2e8;color:#0c0d0c;cursor:pointer;font-weight:600}
 canvas{display:block;width:100%;height:auto;border-radius:12px}summary,a{cursor:pointer;color:#d2fa91}
 footer{justify-content:space-between;color:#bfbfb4;font-size:14px}details{padding:16px 0;border-bottom:1px solid #4c4e47}
 table{width:100%;margin-top:10px;font-variant-numeric:tabular-nums}td:last-child{text-align:right}
-.unknown{color:#65d6b2}
+.unknown,#recovery strong{color:#65d6b2}
+#recovery{margin:30px 0;padding:22px 0;border-block:1px solid #4c4e47}
+#recovery small{color:#d2fa91;font:12px monospace;letter-spacing:.09em}
+#recovery h2{font-size:23px;letter-spacing:-.04em;margin:22px 0 6px}
+#recovery h2:first-of-type{margin-top:8px}
+#recovery p{color:#bfbfb4;font-size:14px;line-height:1.55;margin:8px 0 15px}
+#recovery .scroll{overflow-x:auto}
+#recovery table{border-collapse:collapse;font-size:13px;text-align:right;white-space:nowrap}
+#recovery th,#recovery td{padding:8px 6px;border-bottom:1px solid #32342e}
+#recovery th:first-child{position:sticky;left:0;background:#191a18;text-align:left;padding-left:0}
+#recovery thead th{color:#aaa;font-size:12px;font-weight:500}
+#recovery td:nth-child(4){color:#d2fa91}
+#recovery td.empty{color:#86887e}
 @media(max-width:500px){button{flex:1}main{margin:1em auto}}
 </style>
 <main>
@@ -22,6 +34,7 @@ table{width:100%;margin-top:10px;font-variant-numeric:tabular-nums}td:last-child
 <button id="png" disabled>Save PNG ↓</button></nav>
 <canvas id="poster" width="1200" height="1540" aria-label="Annual usage and milestones"></canvas>
 <footer><span>Private · Share only what you choose.</span><a href="https://rook.build/wrapped/" rel="noreferrer">Leaderboard ↗</a></footer>
+<section id="recovery" hidden></section>
 <section id="tables"></section>
 </main>
 <script type="application/json" id="summary">/*CARD_DATA*/</script>
@@ -29,7 +42,11 @@ table{width:100%;margin-top:10px;font-variant-numeric:tabular-nums}td:last-child
 /*CARD_JS*/
 const data=JSON.parse(document.getElementById("summary").textContent);
 const canvas=document.getElementById("poster"), period=document.getElementById("period");
-WrappedCard.photo(data).then(avatar => {
+if (data.referenceOnly) {
+  document.querySelector("nav").hidden=true;
+  canvas.hidden=true;
+  document.querySelector("footer").hidden=true;
+} else WrappedCard.photo(data).then(avatar => {
   const redraw = () => WrappedCard.paint(canvas, data, period.value, avatar);
   period.addEventListener("change", redraw);
   redraw();
@@ -37,7 +54,7 @@ WrappedCard.photo(data).then(avatar => {
 });
 document.getElementById("png").onclick=()=>WrappedCard.download(canvas,data.year);
 const timeline=WrappedCard.timeline(data);
-const months=timeline.months.map((n,i)=>[new Date(Date.UTC(data.year,i,1)).toLocaleDateString("en-US",{month:"long",timeZone:"UTC"}),n]);
+const months=timeline.months.map((n,i)=>[new Date(Date.UTC(data.year,i,1)).toLocaleDateString("en-US",{month:"long",timeZone:"UTC"}),n || (timeline.missingDays[i] ? null : 0)]);
 const activeDays=timeline.days.map(day=>[day,timeline.activeOnly.has(day)?null:data.days[day]]);
 for (const [title,items] of [["Tools",data.tools],["Models",data.models],["Months",months],["Milestones · first day reaching each total (UTC)",timeline.milestones],["Active days · UTC",activeDays]]) {
   if (!items.length) continue;
@@ -54,4 +71,91 @@ for (const [title,items] of [["Tools",data.tools],["Models",data.models],["Month
   }
   document.getElementById("tables").append(details);
 }
+function recoverySection(info) {
+  const root=document.getElementById("recovery");
+  root.hidden=false;
+  function line(tag,text,parent=root) {
+    const el=document.createElement(tag);
+    el.textContent=text;
+    parent.append(el);
+    return el;
+  }
+  function grid(headers,rows,parent=root) {
+    const wrapper=line("div","",parent);
+    wrapper.className="scroll";
+    const table=line("table","",wrapper);
+    const header=table.createTHead().insertRow();
+    for (const name of headers) line("th",name,header).scope="col";
+    const body=table.createTBody();
+    for (const [label,...values] of rows) {
+      const row=body.insertRow();
+      line("th",label,row).scope="row";
+      for (const value of values) {
+        const cell=row.insertCell();
+        cell.textContent=value==null?"—":typeof value==="number"?WrappedCard.number(value):value;
+        if (value==null) cell.className="empty";
+      }
+    }
+  }
+  function daily(headers,rows,label) {
+    if (!rows.length) return;
+    const box=line("details","");
+    line("summary",label || "View "+rows.length+" daily records",box);
+    grid(["Date",...headers],rows,box);
+  }
+  const sum=values=>values.length ? values.reduce((a,b)=>a+b,0) : null;
+  const dates=maps=>[...new Set(maps.flatMap(map=>Object.keys(map)))].sort();
+  const monthly=(map,m)=>sum(Object.keys(map).filter(d=>d.startsWith(m)).map(d=>map[d]));
+  const periods=months.slice(0,Number(data.through.slice(5,7))).map(([name],i)=>
+    [name.slice(0,3),data.year+"-"+String(i+1).padStart(2,"0")]);
+  line("small","PRIVATE   /   REFERENCE COUNTS STAY LOCAL");
+  line("h2","Coverage by month · "+data.year);
+  if (data.referenceOnly) line("strong","No rankable local usage. Private comparison only.");
+  line("p","Active days come from local history. Counted days have a ranked total from at least one tool. A dash means no count is available.");
+  const partial=Object.entries(info.partial || {});
+  const cols=partial.map(([label])=>label+" I/O");
+  const maps=partial.map(([,map])=>map);
+  const evidence=new Set([...dates(maps),
+    ...Object.keys(info.codexCloud || {}).filter(d=>info.codexCloud[d]>0)]);
+  const gaps=[...timeline.activeOnly].sort().filter(d=>evidence.has(d));
+  if (gaps.length) {
+    line("strong",gaps.length+" of "+timeline.activeOnly.size+" activity-only dates have reference counts.");
+    const sources=info.codexCloud ? [...maps,info.codexCloud] : maps;
+    daily(info.codexCloud ? [...cols,"Codex account"] : cols,
+      gaps.map(d=>[d,...sources.map(map=>map[d])]),"Inspect these dates");
+  }
+  grid(["Month","Active","Counted","Ranked tokens",...cols],periods.map(([name,m],i)=>
+    [name,timeline.monthDays[i],timeline.monthDays[i]-timeline.missingDays[i],
+      timeline.months[i]||null,...maps.map(map=>monthly(map,m))]));
+  if (partial.length) {
+    line("p","I/O columns show partial input and output from local records on dates missing counts for that tool. Claude keeps its original calendar dates. These figures stay separate from ranked tokens.");
+    daily(cols,dates(maps).map(d=>[d,...maps.map(map=>map[d])]));
+  }
+  const cache=info.claudeCache;
+  if (cache) line("p","Claude cache · "+cache.start+" to "+cache.end+" · "+
+    WrappedCard.number(cache.cacheRead)+" read and "+WrappedCard.number(cache.cacheWrite)+
+    " written. Only interval totals survived. They may overlap with session records.");
+  if (!info.codexCloud) return;
+  line("h2","Codex account comparison");
+  const cloud=info.codexCloud, local=info.codexLocal;
+  const days=Object.keys(cloud).filter(d=>cloud[d]>0);
+  if (!days.length) {
+    line("p","No positive daily counts returned for this period.");
+    return;
+  }
+  const missing=days.filter(d=>!local[d]);
+  const shared=days.filter(d=>local[d]);
+  const exact=shared.filter(d=>cloud[d]===local[d]);
+  const tokens=keys=>WrappedCard.number(sum(keys.map(d=>cloud[d]))||0);
+  line("strong",tokens(days)+" account tokens · "+days.length+" days");
+  line("p",days[0]+" to "+days[days.length-1]+". "+missing.length+
+    " dates have an account count but no local Codex count ("+tokens(missing)+" tokens). "+
+    exact.length+" of "+shared.length+" shared dates match exactly.");
+  line("p","Account dates and scope may differ from local UTC logs. The account totals can overlap with local usage and never change your rank.");
+  grid(["Month","Local Codex","Account","Account-only days"],periods.map(([name,m])=>
+    [name,monthly(local,m),monthly(cloud,m),missing.filter(d=>d.startsWith(m)).length]));
+  daily(["Account"],missing.map(d=>[d,cloud[d]]),"View dates without a local Codex count");
+  daily(["Local Codex","Account"],dates([local,cloud]).map(d=>[d,local[d],cloud[d]]));
+}
+if (data.recovery) recoverySection(data.recovery);
 </script></html>
