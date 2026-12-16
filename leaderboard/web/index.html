@@ -47,6 +47,7 @@
     <div class="dialog-head"><h2 id="card-title">Share card</h2><button class="close" aria-label="Close">×</button></div>
     <div class="card-frame">
       <canvas id="card-canvas" aria-label="Builder Wrapped score card"></canvas>
+      <p id="share-status" role="status" aria-atomic="true" hidden></p>
     </div>
     <div id="card-nav" role="group" aria-label="Change card" hidden>
       <button type="button" data-view="calendar" aria-label="Activity" aria-controls="card-canvas"></button>
@@ -67,12 +68,12 @@
           <path d="M15 5v-.5A1.5 1.5 0 0 0 13.5 3H5a2 2 0 0 0-2 2v8.5A1.5 1.5 0 0 0 4.5 15H5"/>
         </svg>
       </button>
-      <button type="button" id="share-x" aria-label="Share on X" title="Share on X" disabled>
+      <button type="button" id="share-x" aria-label="Copy image and open X" title="Copy image and open X" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
           <path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.41l-5.81-7.59-6.64 7.59H.45l8.61-9.83L0 1.15h7.59l5.25 6.94zm-1.29 19.5h2.04L6.49 3.24H4.3z"/>
         </svg>
       </button>
-      <button type="button" id="share-tiktok" aria-label="Share on TikTok" title="Share on TikTok" disabled>
+      <button type="button" id="share-tiktok" aria-label="Copy image and open TikTok" title="Copy image and open TikTok" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
           <path d="M12.53.02h3.93c.13 1.55.75 3.03 1.83 4.09A6.77 6.77 0 0 0 22.34 6v4a10.5 10.5 0 0 1-5.87-1.89v8.46a7.43 7.43 0 1 1-8.7-7.31c.8-.15 1.49-.16 2.15-.08v4.1a3.42 3.42 0 1 0 2.61 3.33z"/>
         </svg>
@@ -88,7 +89,6 @@
       <button type="button" class="link" id="share-threads">Threads</button>
       <button type="button" class="link" id="share-linkedin">LinkedIn</button>
     </div>
-    <p id="share-status" role="status" hidden></p>
   </dialog>
   <dialog id="entry" aria-labelledby="entry-title">
     <div class="dialog-head">

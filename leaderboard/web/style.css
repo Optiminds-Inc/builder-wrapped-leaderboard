@@ -105,7 +105,7 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
 #share .close:hover { color: var(--ink) }
 #card-canvas { display: block; width: 100%; height: auto; border-radius: 12px }
 #share.details { width: min(568px, 96vw, max(306px, calc((96dvh - 118px) * .779))) }
-.card-frame { overflow: hidden; border-radius: 12px }
+.card-frame { position: relative; overflow: hidden; border-radius: 12px }
 #share.details #card-canvas { cursor: grab; touch-action: pan-y pinch-zoom; user-select: none }
 #share.details #card-canvas:active { cursor: grabbing }
 #card-nav[hidden] + .card-controls { margin-top: 16px }
@@ -131,7 +131,12 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
 #share-x svg { width: 18px; height: 18px }
 #share-options { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: center; margin-top: 10px; font-size: 13px }
 #share-options button { min-height: 38px }
-#share-status { text-align: center; text-wrap: pretty; overflow-wrap: anywhere; font-size: 13px; color: var(--ink); margin: 12px 0 0 }
+#share-status {
+  position: absolute; inset: auto 0 16px; width: fit-content; max-width: calc(100% - 24px);
+  margin: auto; padding: 10px 16px; border-radius: 15px; background: #d2fa91; color: var(--dark);
+  text-align: center; text-wrap: pretty; font-size: 14px; font-weight: 550; box-shadow: 0 3px 22px #0006;
+}
+#share-status a { display: block; margin-top: 5px; color: inherit; font-weight: 700 }
 #quick p { max-width: 520px; line-height: 1.55; color: var(--sub); font-size: 14px; text-wrap: pretty }
 #review { white-space: nowrap; color: var(--ink); margin-left: 4px }
 #prompt { margin: 24px 0 0; font-family: inherit; line-height: 1.6 }
