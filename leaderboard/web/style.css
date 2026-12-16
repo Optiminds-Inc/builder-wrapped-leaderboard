@@ -45,7 +45,7 @@ h2 { font-size: 32px; font-weight: 500; letter-spacing: -1.4px; line-height: 1.1
 select { border: 1px solid #464740; padding: 6px 9px; border-radius: 7px; background: var(--dark); font: 14px var(--mono) }
 .primary { border-radius: 50px; padding: 13px 22px; background: var(--ink); color: var(--dark); font-weight: 600; font-size: 15px; letter-spacing: -.25px }
 .primary:enabled:hover { background: white }
-.summary { font-size: 14px; gap: 10px; color: var(--sub); margin: 6px 0 24px; flex-wrap: wrap }
+.summary { min-height: 1.3em; font-size: 14px; gap: 10px; color: var(--sub); margin: 6px 0 24px; flex-wrap: wrap }
 #feedback, #empty { border: 1px solid var(--line); padding: 16px; font-size: 15px; margin-bottom: 20px }
 #feedback { border-color: #af836e; color: #ffcfb4 }
 #empty { padding: 36px 16px; color: var(--sub); text-align: center; border-inline: 0 }
@@ -54,6 +54,7 @@ html[data-hosted] #empty { text-align: left; padding: 18px 0; margin-bottom: 0; 
 #copy-prompt { min-width: 182px; background: #d2fa91; padding: 15px 22px; font-size: 16px }
 #copy-prompt::before { content: "✦"; margin-right: 9px }
 #prompt { margin: 20px 0 0; font: 14px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 95ch; color: #d9d9cf; padding-left: 18px; border-left: 2px solid #66675d }
+#results[aria-busy=true] tbody:empty { height: 74px }
 table { width: 100%; border-collapse: collapse; table-layout: fixed }
 th, td { padding: 16px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400 }
 th { padding: 0 0 12px; font-size: 11px; color: var(--sub) }

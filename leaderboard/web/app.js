@@ -174,24 +174,53 @@ function draw() {
   tbody.append(batch);
 }
 
+async function identifyOwner(active) {
+  if (!publicBoard || !window.WrappedCloud?.identify) return;
+  try {
+    const own = await window.WrappedCloud.identify(year, active);
+    if (rows !== active || !own) return;
+    own.mine = true;
+    draw();
+  } catch {
+    if (rows !== active) return;
+    $("failure").textContent = "Couldn’t check this browser’s entry.";
+    $("feedback").hidden = false;
+  }
+}
+
 async function loadYear() {
   year = Number($("year").value);
   $("year").disabled = true;
   $("feedback").hidden = true;
-  $("results").hidden = $("empty").hidden = $("manage").hidden = true;
-  $("count").textContent = "Loading…";
+  const cached = publicBoard && window.WrappedCloud?.cached?.(year);
+  rows = cached || [];
+  if (cached) {
+    draw();
+  } else {
+    $("results").tBodies[0].replaceChildren();
+    $("results").hidden = false;
+    $("empty").hidden = $("manage").hidden = true;
+    $("count").textContent = "";
+  }
+  $("results").setAttribute("aria-busy", "true");
   $("eyebrow").textContent = year + (demo ? "   /   Sample scores" : "   /   Personal tokens");
   $("prompt").textContent = aiPrompt();
   $("copy-prompt").textContent = cta;
   try {
     rows = await board();
-    draw();
+    if (!cached || JSON.stringify(rows) !== JSON.stringify(cached)) draw();
+    identifyOwner(rows);
   } catch (error) {
-    rows = [];
-    $("count").textContent = "Unavailable";
-    $("failure").textContent = publicBoard ? error.message : "Couldn’t load the local board.";
+    if (!cached) {
+      $("results").hidden = true;
+      $("count").textContent = "Unavailable";
+    }
+    $("failure").textContent = publicBoard
+      ? (cached ? "Showing saved results. " : "") + error.message
+      : "Couldn’t load the local board.";
     $("feedback").hidden = false;
   } finally {
+    $("results").removeAttribute("aria-busy");
     $("year").disabled = false;
   }
 }

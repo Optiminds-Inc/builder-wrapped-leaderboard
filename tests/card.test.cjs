@@ -63,9 +63,30 @@ test("QR paints only lime ink, with clear gaps and no backing plate", () => {
   WrappedCard.drawQR(ctx, 0, 0);
   assert.equal(colors.length, 3);
   assert.ok(colors.every(hex => parseInt(hex.slice(3, 5), 16) > 220));
-  assert.deepEqual(boxes, [[4.5,4.5,6,6], [22.5,4.5,6,6], [4.5,22.5,6,6]]);
+  assert.equal(WrappedCard.qrSide, 41);
+  assert.deepEqual(boxes, [[4.5,4.5,6,6], [30.5,4.5,6,6], [4.5,30.5,6,6]]);
   assert.ok(dots.length > 100);
   for (const [x, y, r] of dots) {
-    assert.ok(r < 2 && x-r >= 4 && y-r >= 4 && x+r <= 29 && y+r <= 29);
+    assert.ok(r < 2 && x-r >= 4 && y-r >= 4 && x+r <= 37 && y+r <= 37);
   }
+
+  // Read the payload from the actual painted modules. Version 4-L uses one
+  // block and mask 4 here. All URL bytes fit to the right of the left finders.
+  const ink = new Set(dots.map(([x,y]) => (y-4.5)*33 + x-4.5));
+  let bits = "";
+  for (let right=32, step=-1; right>=10; right-=2, step*=-1) {
+    for (let y=step<0 ? 32 : 0; y>=0 && y<=32; y+=step) {
+      for (const x of [right,right-1]) {
+        if (y===6 || (x>=25 && y<9) || (x>=24 && x<=28 && y>=24 && y<=28)) continue;
+        const mask = (Math.floor(y/2) + Math.floor(x/3)) % 2 === 0;
+        bits += ink.has(y*33+x) === mask ? "0" : "1";
+      }
+    }
+  }
+  assert.equal(bits.slice(0,4), "0100"); // Byte mode
+  const length = parseInt(bits.slice(4,12), 2);
+  const payload = bits.slice(12,12+8*length).match(/.{8}/g)
+    .map(byte => String.fromCharCode(parseInt(byte, 2))).join("");
+  assert.equal(payload, WrappedCard.qrTarget);
+  assert.equal(payload, "https://rook.build/wrapped/?utm_source=" + encodeURIComponent("二维码"));
 });

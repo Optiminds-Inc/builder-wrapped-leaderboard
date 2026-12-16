@@ -14,12 +14,19 @@ for (const field of ["apiKey", "projectId", "appId", "authDomain"]) {
   config[field] = web[field];
 }
 await mkdir(out, { recursive: true });
+const common = {
+  bundle: true, target: "es2020", minify: true, legalComments: "inline",
+  define: { PUBLIC_FIREBASE_CONFIG: JSON.stringify(config) }
+};
 await build({
-  entryPoints: [join(here, "cloud.js")], bundle: true, format: "iife", target: "es2020",
-  minify: true, legalComments: "inline", outfile: join(out, "cloud.js")
+  ...common, entryPoints: [join(here, "cloud.js")], format: "iife",
+  external: ["./owner.js"], outfile: join(out, "cloud.js")
+});
+await build({
+  ...common, entryPoints: [join(here, "owner.js")], format: "esm", outfile: join(out, "owner.js")
 });
 const template = await readFile(join(root, "index.html"), "utf8");
-const script = '<script src="./app.js" defer></script>';
+const script = '<script src="./card.js" defer></script>';
 if (!template.includes(script) || !template.includes('<html lang="en">')) throw new Error("Check hosted markup.");
 const html = template.replace('<html lang="en">', '<html lang="en" data-hosted>')
   .replace(script, '<script src="./cloud.js" defer></script>\n  ' + script);
