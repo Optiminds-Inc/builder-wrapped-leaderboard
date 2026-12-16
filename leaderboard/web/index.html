@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>Token leaderboard · Builder Wrapped</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./usage.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><i aria-hidden="true"></i>Builder Wrapped</div>
+    <div class="context">
+      <span id="source"></span>
+      <a id="switch" hidden></a>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="leader">
+      <div class="hero-text">
+        <div class="caps" id="eyebrow"></div>
+        <h1 id="leader">Token leaderboard</h1>
+        <div id="score"></div>
+      </div>
+      <svg id="seal" viewBox="-270 -184 540 368" aria-hidden="true"></svg>
+    </section>
+    <section aria-labelledby="title" id="standings">
+      <div class="toolbar">
+        <div class="board-title">
+          <h2 id="title">Leaderboard</h2>
+          <select id="year" aria-label="Ranking year"></select>
+        </div>
+        <button class="primary" id="open" disabled>Check my rank</button>
+      </div>
+      <div class="summary">
+        <span id="count"></span><span id="scope">Personal token usage</span>
+        <button id="rules" class="link">How it works</button>
+      </div>
+      <p role="status" id="feedback" hidden></p>
+      <aside id="estimate" hidden><span></span><button class="link" id="forget">Clear</button></aside>
+      <div id="empty" hidden>No entries yet. You can check your rank privately before you join.</div>
+      <table id="results" hidden>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Builder</th><th scope="col" class="scale">Relative to #1</th><th scope="col">Tokens</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+  <footer><span>Builder Wrapped</span><span id="notice">Only shared entries appear here.</span></footer>
+  <dialog id="entry" aria-labelledby="entry-title">
+    <form id="form" autocomplete="off">
+      <div class="dialog-head">
+        <h2 id="entry-title">Check my rank</h2>
+        <button type="button" class="close" aria-label="Close">×</button>
+      </div>
+      <section id="scan">
+        <button type="button" id="pick" class="link">Import personal report</button>
+        <input hidden type="file" accept="application/json,.json" id="file">
+        <button type="button" id="sample" class="link" hidden>Try sample</button>
+        <p id="report-note"></p>
+        <code id="command"></code>
+      </section>
+      <div id="inputs">
+        <div class="input-title">
+          <label for="total" id="unit"></label>
+        <button type="button" id="toggleTools" class="link">Enter by tool</button>
+      </div>
+      <input type="text" inputmode="numeric" id="total" placeholder="0" maxlength="24" autofocus>
+      <div id="tools" hidden>
+        <label>Codex<input id="codex" inputmode="numeric" maxlength="24" placeholder="0"></label>
+        <label>Claude Code<input id="claudeCode" inputmode="numeric" maxlength="24" placeholder="0"></label>
+        <label>Cursor<input id="cursor" inputmode="numeric" maxlength="24" placeholder="0"></label>
+      </div>
+      </div>
+      <output id="projection" aria-live="polite"></output>
+      <fieldset>
+        <legend>Visibility</legend>
+        <div class="modes">
+          <label><input type="radio" name="mode" value="private" checked>Only me</label>
+          <label><input type="radio" name="mode" value="anonymous">Anonymous</label>
+          <label><input type="radio" name="mode" value="named">Show name</label>
+        </div>
+      </fieldset>
+      <label id="named" hidden>Display name
+        <input type="text" id="alias" maxlength="32" placeholder="Your chosen name">
+      </label>
+      <p id="description"></p>
+      <label class="check" id="confirm" hidden><input type="checkbox" id="consent"><span></span></label>
+      <p id="error" role="alert" hidden></p>
+      <button type="submit" id="save" class="primary">Compare privately</button>
+      <button type="button" id="remove" hidden>Delete my entry</button>
+    </form>
+  </dialog>
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="dialog-head"><h2 id="help-title">How it works</h2><button class="close" aria-label="Close">×</button></div>
+    <h3>Personal usage only</h3>
+    <p>Run Builder Wrapped on your own Codex and Claude Code logs and personal Cursor export. Review the file before sharing it. Never include a team or shared account.</p>
+    <p>Only personal scans can join. You can type a number or import an ordinary summary to compare privately. No personal records are scanned by this page.</p>
+    <p>Each row shows the UTC cutoff. Missing logs can undercount usage. Equal totals share a rank. A checksum catches accidental changes, not deliberate edits. Scores are not provider-certified.</p>
+    <h3>Generate a personal file</h3>
+    <pre id="howto"></pre>
+    <p>From the project folder, the command above reads your local Codex and Claude Code records. See the README to select specific folders or add Cursor.</p>
+    <h3>Private by default</h3>
+    <p>Compare without posting. If you choose to join, only the cutoff date, your token total and a random alias or your chosen display name appear on the board. A distinctive total can still identify you.</p>
+    <p id="management"></p>
+    <h3>Optional local import</h3>
+    <p>Use a small JSON file with annual totals. Omit tools you don’t use. No chat logs or prompts.</p>
+    <pre id="example"></pre>
+  </dialog>
+</body>
+</html>
