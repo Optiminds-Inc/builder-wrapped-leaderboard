@@ -1,4 +1,4 @@
-"""Opt-in account totals from the official Codex CLI, for private comparison only."""
+"""Opt-in account totals from the official Codex CLI, for dates missing from local usage."""
 
 from datetime import date
 import json

@@ -10,7 +10,7 @@
 | :---: | :---: |
 | ![Activity card with a calendar, streak, tools and models](docs/screenshots/activity.png) | ![Monthly card showing how recorded token usage changes over the year](docs/screenshots/monthly.png) |
 
-**Why does January have activity but no bar?** The calendar shows 24 active days. The remaining records don’t establish a reliable January token total. Monthly cards now show active days below the bars and mark months with activity alone as **N/A**. [Compare recovered counts privately](#recover-missing-usage) to see what survived.
+**Why does January have activity but no bar in this example?** The original scan found 24 active days. New scans also recover dated token counts from local summaries. Monthly cards show active days below each bar and mark active months that still lack counts as **N/A**. [Compare recovered counts privately](#recover-missing-usage) to see what survived.
 
 ## Get started with a coding agent
 
@@ -77,7 +77,7 @@ See [local record formats](docs/native.md) and [usage import examples](docs/usag
 
 ## How to read your report
 
-**Token totals** use recorded input and output, counting cached input once. The cutoff is the last day checked. It does not guarantee full coverage. Missing model labels appear as **Unknown**. The scanner deduplicates records within each source and uses stable request IDs across `--usage` files. Without IDs, simultaneous events can merge. Overlapping tools can still double-count requests.
+**Token totals** use recorded input and output, counting reported cached input once. Partial sources may lack cache details. The cutoff is the last day checked. It does not guarantee full coverage. Missing model labels appear as **Unknown**. The scanner deduplicates records within each source and uses stable request IDs across `--usage` files. Without IDs, simultaneous events can merge. Overlapping tools can still double-count requests.
 
 **Activity** counts distinct dates. Timestamps use UTC. Claude Code’s date-only stats retain their recorded date. Consecutive active dates form a streak.
 
@@ -95,17 +95,17 @@ See [local record formats](docs/native.md) and [usage import examples](docs/usag
 
 Open the private HTML report and scroll below the card. **Coverage by month** compares active days with days that have at least one measured tool. A month can still be incomplete when a bar is visible.
 
-- **Local evidence.** With `--include-activity`, the scanner also checks for partial Cursor and Claude Code input/output counts. The report lists them separately on dates without measured usage for that tool. Cache totals spanning multiple days stay together.
-- **Optional online check.** If the installed Codex CLI is already signed into your own account and all automatic sources are yours, add `--codex-cloud` to request account totals by date. Without this flag the scan stays offline.
+- **Local evidence.** With `--include-activity`, the scanner also checks for partial Cursor and Claude Code input/output counts. For each tool, the scanner adds those counts on dates with no primary record from that tool. A measured day in another tool does not block recovery.
+- **Optional online check.** If the installed Codex CLI is already signed into your own account and all automatic sources are yours, add `--codex-cloud` to fill missing Codex dates using account totals. Confirm that the account covers your own coding work. Without this flag the scan stays offline.
 
 ```sh
 python3 -m leaderboard --scan --year 2026 --auto --include-activity \
   --codex-cloud --card my-coverage-2026.html
 ```
 
-The [Codex app server](https://learn.chatgpt.com/docs/app-server) may return only part of the year or no daily breakdown. Compare the local and account columns side by side. They may count the same requests under different dates or scopes. Even an account-only day can overlap a local day. **Never add the columns or their difference to your score.**
+The [Codex app server](https://learn.chatgpt.com/docs/app-server) may return only part of the year or no daily breakdown. Compare the local and account columns side by side. They may count the same requests under different dates or scopes. Local counts win on shared dates, even when the account number is higher. The scanner adds account counts only on missing dates. Different calendar boundaries can still cause overlap across dates. **The recovered column is included in your score.**
 
-The HTML file is private. Supplemental counts stay out of PNGs, ranking JSON and public details. If only activity or supplemental evidence survives, you get a private coverage report without a score, PNG or ranking JSON. See [how recovery works](docs/native.md#private-usage-comparisons).
+Recovered daily counts flow through to monthly bars, the annual score and any aggregates you choose to share. The private HTML retains the source comparison. Claude cache reads and writes with only a date range appear in a separate overall total if the interval has no measured Claude overlap. They never get spread across days or ranked. When only activity dates survive, the scanner writes a private coverage report without a score, PNG or ranking JSON. See [how recovery works](docs/native.md#private-usage-comparisons).
 
 ## Privacy and publishing
 

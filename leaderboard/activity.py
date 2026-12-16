@@ -1,4 +1,4 @@
-"""Optional personal activity evidence and private, partial Cursor counts."""
+"""Optional personal activity evidence and partial Cursor counts."""
 
 from contextlib import closing
 from datetime import date, datetime, timezone
@@ -171,7 +171,7 @@ def _cursor_days(path, now, events=None):
 
 def collect_activity(year: int, through: str, *, cursor_partial=None) -> set[str]:
     """Collect activity dates. An optional empty mapping receives private Cursor
-    input/output subtotals by date, never an increment to the ranked score.
+    input/output subtotals by date. The caller decides which dates lack CSV counts.
     """
     end = _iso_day(through)
     if type(year) is not int or not end or end.year != year:

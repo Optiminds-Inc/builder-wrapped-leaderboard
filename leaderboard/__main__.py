@@ -49,10 +49,10 @@ def main():
                            help=f"Select personal {source} records. Can be repeated.")
     group.add_argument("--usage", action="append", metavar="LABEL=FILE", help="Personal coding events in CSV, JSON or JSONL")
     group.add_argument("--codex-cloud", action="store_true",
-                       help="With --scan --auto --card, compare daily totals from the signed-in Codex CLI privately")
+                       help="With --scan --auto --card, fill missing Codex dates from the signed-in personal CLI account")
     group.add_argument("--auto", action="store_true", help="Keep automatic sources alongside selected imports")
     group.add_argument("--include-activity", action="store_true",
-                       help="With --auto --card, show activity dates and private partial input/output counts")
+                       help="With --auto --card, include local activity and recover dated Cursor and Claude input/output")
     group.add_argument("--card", type=Path, metavar="FILE.html", help="Make a private offline card with PNG download")
     group.add_argument("--card-name", help="Local card display name only")
     group.add_argument("--out", type=Path, help="Write a new, private leaderboard JSON file")

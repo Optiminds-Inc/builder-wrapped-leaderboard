@@ -45,6 +45,29 @@ class ClaudeSummaryTest(unittest.TestCase):
         self.assertEqual(self.scan(snapshot(), measured=measured), ({"2024-03-01": 10}, cache))
         self.assertEqual(measured, {"2024-02-29"})
 
+    def test_model_counts_match_selected_daily_values_only(self):
+        self.path.write_text(json.dumps(snapshot()), encoding="utf8")
+        for through, measured, expected in [
+            ("2024-02-29", set(), {"2024-02-29": {"private-A": 40}}),
+            ("2024-03-03", {"2024-02-29"}, {"2024-03-01": {"private-A": 2, "private-B": 8}}),
+            ("2024-03-03", {"2024-02-29", "2024-03-01"}, {}),
+        ]:
+            models = {}
+            result = partial_usage(self.root, 2024, through, measured, models=models)
+            self.assertEqual(result, partial_usage(self.root, 2024, through, measured))
+            self.assertEqual(models, expected)
+            self.assertEqual({d: sum(row.values()) for d, row in models.items()}, result[0])
+            self.assertNotIn("private-", json.dumps(result))
+
+    def test_invalid_snapshot_never_returns_partial_model_metadata(self):
+        data = snapshot()
+        data["modelUsage"]["private-B"]["outputTokens"] += 1
+        self.path.write_text(json.dumps(data), encoding="utf8")
+        models = {}
+        result = partial_usage(self.root, 2024, "2024-02-29", set(), models=models)
+        self.assertEqual(result, ({}, {}))
+        self.assertEqual(models, {})
+
     def test_validate_before_clipping_and_do_not_prorate_cache(self):
         self.assertEqual(self.scan(snapshot(), "2024-02-29"), ({"2024-02-29": 40}, {}))
         s = snapshot()

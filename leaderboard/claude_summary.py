@@ -1,4 +1,4 @@
-"""Recover local-only Claude Code daily input/output counts from a v2 summary."""
+"""Recover partial Claude Code daily input/output counts from a v2 summary."""
 
 from collections import Counter
 from datetime import date, datetime, timezone
@@ -76,11 +76,13 @@ def _cache_window(stats, daily, start, end):
     return {"start": first, "end": last, "cacheRead": read, "cacheWrite": write}
 
 
-def partial_usage(root: Path, year: int, through: str, measured: set[str]) -> tuple[dict[str, int], dict]:
-    """Return reference counts only. Pass measured dates for Claude Code alone.
+def partial_usage(root: Path, year: int, through: str, measured: set[str], *,
+                  models: dict[str, dict[str, int]] | None = None) -> tuple[dict[str, int], dict]:
+    """Return validated daily input/output and a separate unallocated cache window.
 
-    Daily labels retain Claude's calendar dates. Neither the dates nor the
-    unallocated cache window should be added to the public score.
+    Pass measured dates for Claude Code alone. Dates retain Claude's calendar
+    labels. The optional per-day raw model IDs are only for Summary.add to
+    normalize. Never serialize them, or add cache totals to a particular day.
     """
     try:
         start = date(year, 1, 1).isoformat()
@@ -106,4 +108,9 @@ def partial_usage(root: Path, year: int, through: str, measured: set[str]) -> tu
         window = _cache_window(stats, daily, start, end)
     except (KeyError, OverflowError, TypeError, ValueError):
         window = {}
+    if models is not None:
+        for row in stats["dailyModelTokens"]:
+            day = row["date"]
+            if day in result:
+                models[day] = {model: n for model, n in row["tokensByModel"].items() if n}
     return result, window

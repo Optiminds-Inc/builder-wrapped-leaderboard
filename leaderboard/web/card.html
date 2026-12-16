@@ -108,36 +108,48 @@ function recoverySection(info) {
   const monthly=(map,m)=>sum(Object.keys(map).filter(d=>d.startsWith(m)).map(d=>map[d]));
   const periods=months.slice(0,Number(data.through.slice(5,7))).map(([name],i)=>
     [name.slice(0,3),data.year+"-"+String(i+1).padStart(2,"0")]);
-  line("small","PRIVATE   /   REFERENCE COUNTS STAY LOCAL");
+  line("small","PRIVATE   /   SOURCE BREAKDOWN");
   line("h2","Coverage by month · "+data.year);
-  if (data.referenceOnly) line("strong","No rankable local usage. Private comparison only.");
-  line("p","Active days come from local history. Counted days have a ranked total from at least one tool. A dash means no count is available.");
-  const partial=Object.entries(info.partial || {});
-  const cols=partial.map(([label])=>label+" I/O");
-  const maps=partial.map(([,map])=>map);
-  const evidence=new Set([...dates(maps),
-    ...Object.keys(info.codexCloud || {}).filter(d=>info.codexCloud[d]>0)]);
-  const gaps=[...timeline.activeOnly].sort().filter(d=>evidence.has(d));
-  if (gaps.length) {
-    line("strong",gaps.length+" of "+timeline.activeOnly.size+" activity-only dates have reference counts.");
-    const sources=info.codexCloud ? [...maps,info.codexCloud] : maps;
-    daily(info.codexCloud ? [...cols,"Codex account"] : cols,
-      gaps.map(d=>[d,...sources.map(map=>map[d])]),"Inspect these dates");
+  if (data.referenceOnly) line("strong","Activity found. No dated token counts available.");
+  const sources=Object.entries(info.partial || {}).map(([name,map])=>[name+" I/O",map]);
+  const cloud=info.codexCloud, local=info.codexLocal;
+  if (cloud) {
+    const gaps=Object.entries(cloud).filter(([d,n])=>n>0 && !local[d]);
+    if (gaps.length) sources.push(["Codex account",Object.fromEntries(gaps)]);
   }
-  grid(["Month","Active","Counted","Ranked tokens",...cols],periods.map(([name,m],i)=>
+  const maps=sources.map(([,map])=>map);
+  const added=dates(maps);
+  const recovered=Object.fromEntries(added.map(d=>[d,sum(maps.map(map=>map[d]||0))]));
+  if (added.length) {
+    const restored=added.filter(d=>recovered[d]===data.days[d]);
+    line("strong","+"+WrappedCard.number(sum(Object.values(recovered)))+" tokens included · "+
+      added.length+" dates · "+restored.length+" newly measured");
+  }
+  line("p","Counted days have a token total from at least one tool. The recovered column is already included in ranked tokens. A dash means no count is available.");
+  grid(["Month","Active","Counted","Ranked tokens","Recovered"],periods.map(([name,m],i)=>
     [name,timeline.monthDays[i],timeline.monthDays[i]-timeline.missingDays[i],
-      timeline.months[i]||null,...maps.map(map=>monthly(map,m))]));
-  if (partial.length) {
-    line("p","I/O columns show partial input and output from local records on dates missing counts for that tool. Claude keeps its original calendar dates. These figures stay separate from ranked tokens.");
-    daily(cols,dates(maps).map(d=>[d,...maps.map(map=>map[d])]));
+      timeline.months[i]||null,monthly(recovered,m)]));
+  if (added.length) {
+    line("p","Local records take priority for each tool and date. Partial input and output (I/O) can omit cache usage. Accounts and summaries use their own calendar dates.");
+    daily(sources.map(([name])=>name),added.map(d=>[d,...maps.map(map=>map[d])]),
+      "View recovered tokens by tool and date");
   }
   const cache=info.claudeCache;
-  if (cache) line("p","Claude cache · "+cache.start+" to "+cache.end+" · "+
-    WrappedCard.number(cache.cacheRead)+" read and "+WrappedCard.number(cache.cacheWrite)+
-    " written. Only interval totals survived. They may overlap with session records.");
-  if (!info.codexCloud) return;
+  if (cache) {
+    line("h2","Claude cache · "+cache.start+" to "+cache.end);
+    if (info.undatedCache) {
+      line("strong",WrappedCard.number(BigInt(data.tokens || 0)+BigInt(info.undatedCache))+
+        " tokens including undated cache");
+      line("p","The interval adds "+WrappedCard.number(info.undatedCache)+" tokens ("+
+        WrappedCard.number(cache.cacheRead)+" read and "+WrappedCard.number(cache.cacheWrite)+
+        " written). No measured Claude sessions overlap this window. Only dated tokens enter charts and rankings.");
+    } else {
+      line("p",WrappedCard.number(cache.cacheRead)+" read and "+WrappedCard.number(cache.cacheWrite)+
+        " written. These interval counters may overlap with measured usage and are excluded.");
+    }
+  }
+  if (!cloud) return;
   line("h2","Codex account comparison");
-  const cloud=info.codexCloud, local=info.codexLocal;
   const days=Object.keys(cloud).filter(d=>cloud[d]>0);
   if (!days.length) {
     line("p","No positive daily counts returned for this period.");
@@ -147,14 +159,13 @@ function recoverySection(info) {
   const shared=days.filter(d=>local[d]);
   const exact=shared.filter(d=>cloud[d]===local[d]);
   const tokens=keys=>WrappedCard.number(sum(keys.map(d=>cloud[d]))||0);
-  line("strong",tokens(days)+" account tokens · "+days.length+" days");
-  line("p",days[0]+" to "+days[days.length-1]+". "+missing.length+
-    " dates have an account count but no local Codex count ("+tokens(missing)+" tokens). "+
-    exact.length+" of "+shared.length+" shared dates match exactly.");
-  line("p","Account dates and scope may differ from local UTC logs. The account totals can overlap with local usage and never change your rank.");
-  grid(["Month","Local Codex","Account","Account-only days"],periods.map(([name,m])=>
-    [name,monthly(local,m),monthly(cloud,m),missing.filter(d=>d.startsWith(m)).length]));
-  daily(["Account"],missing.map(d=>[d,cloud[d]]),"View dates without a local Codex count");
+  line("strong",tokens(missing)+" tokens added across "+missing.length+" dates");
+  line("p",days[0]+" to "+days[days.length-1]+" · "+tokens(days)+" account tokens on "+
+    days.length+" dates. Local counts took priority on all "+shared.length+
+    " shared dates. "+exact.length+" matched exactly.");
+  line("p","Account scope and date boundaries may differ from local UTC logs. Cross-day overlap is possible. Compare the two columns without adding them.");
+  grid(["Month","Local Codex","Account","Added"],periods.map(([name,m])=>
+    [name,monthly(local,m),monthly(cloud,m),sum(missing.filter(d=>d.startsWith(m)).map(d=>cloud[d]))]));
   daily(["Local Codex","Account"],dates([local,cloud]).map(d=>[d,local[d],cloud[d]]));
 }
 if (data.recovery) recoverySection(data.recovery);
