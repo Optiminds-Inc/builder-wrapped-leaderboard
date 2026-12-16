@@ -257,6 +257,13 @@ const views = dots.map(button => button.dataset.view);
 const cardLabels = Object.fromEntries(dots.map(button => [button.dataset.view, button.getAttribute("aria-label")]));
 const actions = Array.from($("share").querySelectorAll(".card-controls button"));
 
+let shareAction = 0;
+let redirectTimer, noticeTimer;
+function cancelShare() {
+  shareAction++;
+  clearTimeout(redirectTimer);
+  clearTimeout(noticeTimer);
+}
 function shareMessage(text = "") {
   message("share-status", text);
   $("share-options").hidden = true;
@@ -266,6 +273,7 @@ function setReady(ready) {
 }
 function renderCard() {
   const { score, image, details, view } = activeCard;
+  cancelShare();
   const ticket = ++preview;
   const canvas = $("card-canvas");
   renderedFile = null;
@@ -337,6 +345,7 @@ async function publicDetails(row, index) {
 }
 
 async function showShare(row, index) {
+  cancelShare();
   const ticket = ++preview;
   const canvas = $("card-canvas");
   const { name, anonymous, rank, through, tokens } = row;
@@ -364,6 +373,7 @@ async function showShare(row, index) {
 }
 $("share").addEventListener("close", () => {
   if (!$("share") || $("share").open) return;
+  cancelShare();
   preview++;
   endDrag();
   activeCard = renderedFile = null;
@@ -422,6 +432,8 @@ canvas.addEventListener("pointerup", event => {
 
 function downloadCard() {
   if (!currentFile()) return;
+  cancelShare();
+  shareMessage();
   const a = element("a");
   a.href = URL.createObjectURL(renderedFile);
   a.download = renderedFile.name;
@@ -439,6 +451,7 @@ function nativeImage(file) {
   catch { return false; }
 }
 function composeURL(platform, score) {
+  if (platform === "tiktok") return "https://www.tiktok.com/upload";
   const name = demo ? "Demo" : score.name;
   const caption = name + " · #" + score.rank + " on the " + score.year +
     " AI Coding Leaderboard. " + fmt(score.tokens) + " tokens through " + score.through + ".";
@@ -455,62 +468,68 @@ function composeURL(platform, score) {
   else url.searchParams.set("text", caption + "\n\n" + page.href);
   return url.href;
 }
-function openComposer(href, label) {
-  const popup = window.open("about:blank", "_blank");
-  if (popup) {
-    popup.opener = null;
-    popup.location.replace(href);
-  } else {
-    const link = element("a", "Open " + label + " ↗");
-    link.href = href;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    $("share-status").append(" ",link);
+function copiedHint(platform, label) {
+  if (platform === "tiktok") return "Image copied. Opening TikTok upload…";
+  const mac = /Mac/i.test(navigator.platform);
+  if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (mac && navigator.maxTouchPoints > 1)) {
+    return "Image copied. Paste it in " + label + ".";
   }
+  return "Image copied. Press " + (mac ? "⌘V" : "Ctrl+V") + " to paste in " + label + ".";
 }
+
+function manualShare(href, label) {
+  shareMessage("Couldn’t copy the image. Download it to attach manually.");
+  const link = element("a", "Open " + label + " ↗");
+  link.href = href;
+  link.rel = "noopener noreferrer";
+  $("share-status").append(" ", link);
+}
+
 async function shareCard(platform) {
   const file = currentFile();
   if (!file) return;
-  const score = activeCard.score;
-  const label = {x:"X",tiktok:"TikTok",more:"",bluesky:"Bluesky",threads:"Threads",linkedin:"LinkedIn"}[platform];
+  cancelShare();
+  const action = shareAction;
+  const current = () => action === shareAction && file === renderedFile && $("share").open;
   shareMessage();
-  if (["x", "tiktok", "more"].includes(platform) && nativeImage(file)) {
-    shareMessage(label ? "Choose " + label + " in the share sheet." : "Choose an app to share this image.");
-    try {
-      await navigator.share({files:[file]});
-      if (file === renderedFile) shareMessage();
-      return;
-    } catch (error) {
-      if (file !== renderedFile) return;
-      if (error?.name === "AbortError") { shareMessage(); return; }
-      // A rejected file handoff must never trigger a post on the user's behalf.
-      shareMessage("Image sharing is unavailable here. Copy or download this card instead.");
+  if (platform === "more") {
+    if (!nativeImage(file)) {
+      $("share-options").hidden = false;
       return;
     }
-  }
-  if (platform === "more") {
-    $("share-options").hidden = false;
+    try {
+      await navigator.share({files:[file]});
+    } catch (error) {
+      if (current() && error?.name !== "AbortError") $("share-options").hidden = false;
+    }
     return;
   }
-  if (platform === "tiktok") {
-    downloadCard();
-    shareMessage("PNG saved. For a photo post, open TikTok on your phone and choose + → Upload → Photos.");
-    openComposer("https://www.tiktok.com/upload", label);
-    return;
-  }
+
+  // Start the clipboard write while the original click still has user activation.
   const copied = await copyPNG(file);
-  if (file !== renderedFile) return;
-  if (!copied) downloadCard();
-  shareMessage(copied ? "Image copied. Paste it into your " + label + " post." :
-    "Attach the downloaded PNG to your " + label + " post.");
-  openComposer(composeURL(platform, score), label);
+  if (!current()) return;
+  if (platform === "copy") {
+    shareMessage(copied ? "Image copied." : "Couldn’t copy the image. Use download instead.");
+    noticeTimer = setTimeout(() => shareMessage(), 2400);
+    return;
+  }
+  const label = {x:"X", tiktok:"TikTok", bluesky:"Bluesky", threads:"Threads", linkedin:"LinkedIn"}[platform];
+  const href = composeURL(platform, activeCard.score);
+  if (!copied) return manualShare(href, label);
+  shareMessage(copiedHint(platform, label));
+  // Give the paste hint time to appear, then navigate without a popup.
+  redirectTimer = setTimeout(() => {
+    if (!current()) return;
+    window.location.assign(href);
+  }, 1250);
 }
+
+window.addEventListener("pagehide", () => {
+  cancelShare();
+  shareMessage();
+});
 $("download").onclick = downloadCard;
-$("copy-image").onclick = async () => {
-  const file = currentFile();
-  const copied = await copyPNG(file);
-  if (file === renderedFile) shareMessage(copied ? "Image copied." : "Couldn’t copy the image. Use download instead.");
-};
+$("copy-image").onclick = () => shareCard("copy");
 for (const name of ["x","tiktok","more","bluesky","threads","linkedin"]) {
   $("share-" + name).onclick = () => shareCard(name);
 }
