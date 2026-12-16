@@ -15,3 +15,8 @@ profile.key
 node_modules/
 *.pem
 *.key
+
+firebase/dist/
+config.json
+identity-*.json
+.wrapped-*

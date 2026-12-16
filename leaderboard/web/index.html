@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta name="description" content="Count your annual coding tokens across Codex, Claude Code and Cursor. Compare privately or join the Builder Wrapped leaderboard.">
   <link rel="icon" href="data:,">
   <title>Token leaderboard · Builder Wrapped</title>
   <link rel="stylesheet" href="./style.css">
@@ -16,6 +17,7 @@
     <div class="context">
       <span id="source"></span>
       <a id="switch" hidden></a>
+      <a id="repo" href="https://github.com/Optiminds-Inc/builder-wrapped-leaderboard" target="_blank" rel="noopener noreferrer">GitHub<span aria-hidden="true">↗</span></a>
     </div>
   </header>
   <main>
@@ -26,6 +28,28 @@
         <div id="score"></div>
       </div>
       <svg id="seal" viewBox="-270 -184 540 368" aria-hidden="true"></svg>
+    </section>
+    <section id="quick" hidden aria-labelledby="quick-title">
+      <div class="quick-head">
+        <div>
+          <h2 id="quick-title">Ask your coding agent</h2>
+          <p>Paste the prompt into Codex, Claude Code or Cursor. Review your <span id="scan-year"></span> total before you share. No sign-in required.</p>
+        </div>
+        <button class="primary" id="copy-prompt" aria-live="polite">Copy AI prompt</button>
+      </div>
+      <div class="quick-options">
+        <button class="link" aria-expanded="false" aria-controls="prompt" id="review">Read prompt</button>
+        <button class="link" aria-expanded="false" aria-controls="manual" id="terminal">Use the terminal</button>
+      </div>
+      <pre id="prompt" hidden></pre>
+      <div id="manual" hidden>
+        <p>Run this on your computer with Git and Python 3.10+. It scans local Codex and Claude Code records. See the <a id="readme" target="_blank" rel="noopener noreferrer">README</a> for Cursor exports and custom folders.</p>
+        <div class="terminal">
+          <div><span>Private scan</span><button id="copy" class="link" aria-live="polite">Copy commands</button></div>
+          <pre id="quick-commands"></pre>
+        </div>
+        <p>Check the result before sharing. Use <strong>Check my rank</strong> for a browser import or publish via the CLI. Manage each entry where you published it.</p>
+      </div>
     </section>
     <section aria-labelledby="title" id="standings">
       <div class="toolbar">
@@ -39,7 +63,7 @@
         <span id="count"></span><span id="scope">Personal token usage</span>
         <button id="rules" class="link">How it works</button>
       </div>
-      <p role="status" id="feedback" hidden></p>
+      <div role="status" id="feedback" hidden><span id="failure"></span> <button class="link" id="retry">Try again</button></div>
       <aside id="estimate" hidden><span></span><button class="link" id="forget">Clear</button></aside>
       <div id="empty" hidden>No entries yet. You can check your rank privately before you join.</div>
       <table id="results" hidden>
@@ -98,13 +122,18 @@
     <h3>Personal usage only</h3>
     <p>Run Builder Wrapped on your own Codex and Claude Code logs and personal Cursor export. Review the file before sharing it. Never include a team or shared account.</p>
     <p>Only personal scans can join. You can type a number or import an ordinary summary to compare privately. No personal records are scanned by this page.</p>
-    <p>Each row shows the UTC cutoff. Missing logs can undercount usage. Equal totals share a rank. A checksum catches accidental changes, not deliberate edits. Scores are not provider-certified.</p>
+    <p>We count recorded input and output tokens, including cached input once. Each row shows the UTC cutoff. Missing logs can undercount usage. Equal totals share a rank. Checksums catch accidental edits. Providers haven’t verified these scores.</p>
     <h3>Generate a personal file</h3>
     <pre id="howto"></pre>
-    <p>From the project folder, the command above reads your local Codex and Claude Code records. See the README to select specific folders or add Cursor.</p>
+    <p>Use Python 3.10+ to scan your local Codex and Claude Code records. See the README to select specific folders or add Cursor.</p>
     <h3>Private by default</h3>
     <p>Compare without posting. If you choose to join, only the cutoff date, your token total and a random alias or your chosen display name appear on the board. A distinctive total can still identify you.</p>
     <p id="management"></p>
+    <div id="cli-management" hidden>
+      <h3>Published with the CLI?</h3>
+      <p>Only the same CLI installation can manage that entry. Publish again to update it. To remove it, run the command below.</p>
+      <pre id="withdraw"></pre>
+    </div>
     <h3>Optional local import</h3>
     <p>Use a small JSON file with annual totals. Omit tools you don’t use. No chat logs or prompts.</p>
     <pre id="example"></pre>

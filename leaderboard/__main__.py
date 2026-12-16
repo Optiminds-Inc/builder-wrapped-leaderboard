@@ -11,12 +11,19 @@ HOME = Path.home() / ".local/share/builder-wrapped"
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--db", type=Path, default=HOME / "leaderboard.sqlite3")
     parser.add_argument("--port", type=int, default=8767, help="Loopback port (0 selects a free port)")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--scan", action="store_true", help="Read your local usage; no upload")
     actions.add_argument("--top", type=int, metavar="YEAR", help="Print all tied leaders and exit")
+    actions.add_argument("--publish", type=Path, metavar="REPORT", help="Preview a personal report for rook.build")
+    actions.add_argument("--withdraw", type=int, metavar="YEAR", help="Preview withdrawal of this CLI's public score")
+    public = parser.add_argument_group("optional sharing")
+    choices = public.add_mutually_exclusive_group()
+    choices.add_argument("--name", help="Public display name for --publish")
+    choices.add_argument("--anonymous", action="store_true", help="Use a random display name for --publish")
+    public.add_argument("--confirm", action="store_true", help="Authorize public sharing of your own score or removal")
     group = parser.add_argument_group("personal scan")
     group.add_argument("--year", type=int, help="UTC calendar year (default: current)")
     group.add_argument("--through", type=date.fromisoformat, help="Last UTC day, YYYY-MM-DD")
@@ -26,6 +33,12 @@ def main():
                            help=f"Personal {kind} file or directory. Can be repeated.")
     group.add_argument("--out", type=Path, help="Write a new, private leaderboard JSON file")
     args = parser.parse_args()
+    if args.publish is not None and args.name is None and not args.anonymous:
+        parser.error("Choose --name NICKNAME or --anonymous.")
+    if args.publish is None and (args.name is not None or args.anonymous):
+        parser.error("Use --name or --anonymous with --publish.")
+    if args.confirm and args.publish is None and args.withdraw is None:
+        parser.error("Use --confirm only with --publish or --withdraw.")
     db = args.db.expanduser()
     if args.scan:
         try:
@@ -39,6 +52,15 @@ def main():
         return
     if any(value is not None for value in (args.year, args.through, args.codex, args.claude, args.cursor, args.out)):
         parser.error("Use --scan with personal scan options.")
+    if args.publish is not None or args.withdraw is not None:
+        from .publish import run
+        try:
+            run(args, HOME)
+        except (OSError, UnicodeError):
+            parser.error("Cannot access the report or local identity. Use the original CLI profile.")
+        except ValueError as error:
+            parser.error(str(error))
+        return
     if args.top is not None:
         if not 2020 <= args.top <= today().year:
             parser.error(f"Choose a year from 2020 to {today().year}.")

@@ -1,0 +1,98 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /wrappedYears/{year} {
+      function participant() {
+        return request.auth != null
+          && request.auth.token.firebase.sign_in_provider == 'anonymous'
+          && year.matches('20[2-9][0-9]') && int(year) <= request.time.year();
+      }
+
+      function owner() {
+        return /databases/$(database)/documents/wrappedYears/$(year)/owners/$(request.auth.uid);
+      }
+      function score(id) {
+        return /databases/$(database)/documents/wrappedYears/$(year)/scores/$(id);
+      }
+      function profileLock(hash) {
+        return /databases/$(database)/documents/wrappedYears/$(year)/profiles/$(hash);
+      }
+      function nameLock(key) {
+        return /databases/$(database)/documents/wrappedYears/$(year)/names/$(key);
+      }
+
+      function validScore(data) {
+        return data.keys().hasOnly(['name', 'anonymous', 'tokens', 'through'])
+          && data.name is string && data.name == data.name.trim()
+          && data.name.matches('[\\p{L}\\p{N}_. -]{1,32}')
+          && !(data.name in ['.', '..']) && !data.name.matches('__.*__')
+          && data.anonymous is bool
+          && (data.anonymous
+              ? data.name.matches('Anon-[0-9A-F]{8}')
+              : !data.name.lower().matches('anon-.*'))
+          && data.tokens is int && data.tokens > 0 && data.tokens <= 9007199254740991
+          && data.through is timestamp && data.through == data.through.date()
+          && data.through.year() == int(year) && data.through <= request.time;
+      }
+
+      function linkedScore(id) {
+        let after = getAfter(owner()).data;
+        return validScore(request.resource.data)
+          && after.id == id && after.nameKey == request.resource.data.name.lower();
+      }
+
+      // Only display fields are readable. IDs are random and independent of the owner.
+      match /scores/{id} {
+        allow get, list: if true;
+        allow create: if participant() && linkedScore(id);
+        allow update: if participant() && get(owner()).data.id == id
+          && linkedScore(id) && request.resource.data.through >= resource.data.through;
+        allow delete: if participant() && get(owner()).data.id == id && !existsAfter(owner());
+      }
+
+      // The owner's three references must all resolve in the same atomic commit.
+      function validOwner(data) {
+        return data.keys().hasOnly(['id', 'profile', 'nameKey'])
+          && data.id is string && data.id.matches('[a-f0-9]{32}')
+          && data.profile is string && data.profile.matches('[a-f0-9]{64}')
+          && data.nameKey is string && data.nameKey == getAfter(score(data.id)).data.name.lower()
+          && getAfter(nameLock(data.nameKey)).data.uid == request.auth.uid
+          && getAfter(profileLock(data.profile)).data.uid == request.auth.uid;
+      }
+
+      match /owners/{uid} {
+        allow get: if participant() && uid == request.auth.uid;
+        allow create: if participant() && uid == request.auth.uid
+          && validOwner(request.resource.data)
+          && !exists(score(request.resource.data.id));
+        allow update: if participant() && uid == request.auth.uid
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.profile == resource.data.profile
+          && validOwner(request.resource.data)
+          && (request.resource.data.nameKey == resource.data.nameKey
+              || !existsAfter(nameLock(resource.data.nameKey)));
+        allow delete: if participant() && uid == request.auth.uid
+          && !existsAfter(score(resource.data.id))
+          && !existsAfter(profileLock(resource.data.profile))
+          && !existsAfter(nameLock(resource.data.nameKey));
+      }
+
+      function myLock() {
+        return request.resource.data.keys().hasOnly(['uid'])
+          && request.resource.data.uid == request.auth.uid;
+      }
+
+      // Claims are create-only. A rename replaces the name lock, never the profile.
+      match /profiles/{hash} {
+        allow create: if participant() && myLock() && getAfter(owner()).data.profile == hash;
+        allow delete: if participant() && resource.data.uid == request.auth.uid
+          && !existsAfter(owner());
+      }
+      match /names/{key} {
+        allow create: if participant() && myLock() && getAfter(owner()).data.nameKey == key;
+        allow delete: if participant() && resource.data.uid == request.auth.uid
+          && (!existsAfter(owner()) || getAfter(owner()).data.nameKey != key);
+      }
+    }
+  }
+}

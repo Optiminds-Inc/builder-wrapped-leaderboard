@@ -3,6 +3,8 @@
 const $ = id => document.getElementById(id);
 const offline = location.protocol === "file:";
 const demo = offline || new URLSearchParams(location.search).has("demo");
+const hosted = document.documentElement.hasAttribute("data-hosted");
+const publicBoard = hosted && !demo;
 const current = new Date().getUTCFullYear();
 const fmt = n => n.toLocaleString("en-US");
 const tools = ["codex", "claudeCode", "cursor"];
@@ -14,6 +16,24 @@ let privateReport = null;
 let importing = 0;
 const cutoff = () => year === current ? new Date().toISOString().slice(0, 10) : year + "-12-31";
 const command = () => "python3 -m leaderboard --scan --year " + year + " --out my-" + year + ".json";
+const quickStart = () => [
+  "git clone " + $("repo").href + ".git",
+  "cd builder-wrapped-leaderboard",
+  command()
+].join("\n");
+const withdrawCommand = () => `python3 -m leaderboard --withdraw ${year} --confirm`;
+const aiPrompt = () => `Use ${$("repo").href} locally with Python 3.10+ to count my ${year} coding tokens. Use only my personal records. If there are multiple accounts or the scope is unclear, ask me which sources to include before scanning. Let the CLI read usage records. Never inspect or share my transcripts, code, credentials or keys.
+
+Run this in the project folder, adding only the source flags needed for my selected records:
+${command()}
+
+Show me the total and UTC cutoff. Keep the result private by default. Ask whether I want to publish my total and cutoff on the public rook.build leaderboard under a nickname I choose or a random alias. Wait for my explicit approval of the score and display choice.
+
+Only after approval, use:
+python3 -m leaderboard --publish my-${year}.json --name "NICKNAME" --confirm
+Pass my chosen name as one literal argument without shell interpolation. For a random alias, replace --name "NICKNAME" with --anonymous.
+
+Only this CLI installation can manage a CLI entry. I can publish again to update it or run ${withdrawCommand()} to remove it. Do not withdraw anything now.`;
 let saving = false;
 const mine = () => rows.find(row => row.mine);
 const others = () => rows.filter(row => !row.mine);
@@ -73,7 +93,21 @@ function demoBoard(method, body) {
 
 async function board(method = "GET", body) {
   if (demo) return demoBoard(method, body);
-  const url = method === "GET" ? "/api/board?year=" + year : "/api/board";
+  if (hosted) {
+    if (!window.WrappedCloud?.board) throw new Error("The public board couldn’t start. Reload the page to try again.");
+    try {
+      return await window.WrappedCloud.board(year, method, body);
+    } catch (error) {
+      if (error?.name === "SecurityError" || error?.name === "QuotaExceededError") {
+        throw new Error("Enable site storage in this browser to manage your public entry.");
+      }
+      if (error instanceof TypeError || !error?.message) {
+        throw new Error("Couldn’t reach the public board. Check your connection and try again.");
+      }
+      throw error;
+    }
+  }
+  const url = method === "GET" ? "./api/board?year=" + year : "./api/board";
   const options = method === "GET" ? {} : {
     method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   };
@@ -117,20 +151,22 @@ function draw() {
   const winners = rows.filter(row => row.rank === 1);
   const top = winners[0];
   const group = winners.length > 1;
-  $("eyebrow").textContent = year + (top ? group ? "   /   Shared first place" : "   /   Token leader" : "   /   Annual tokens");
+  $("eyebrow").textContent = year + (top ? group ? "   /   Shared first place" : "   /   Token leader" : "   /   Builder Wrapped");
   const headline = group && winners.length > 2 ? winners.length + " tied leaders" :
-    winners.map(e => e.name).join(" & ") || "Open field";
+    winners.map(e => e.name).join(" & ") || "Your year in tokens";
   $("leader").textContent = headline;
+  $("leader").classList.toggle("intro", !top);
   $("leader").classList.toggle("long", headline.length > 10);
   $("score").replaceChildren();
   if (top) {
     $("score").append(element("strong", fmt(top.tokens)), group ? "tokens each" : "tokens");
   } else {
-    $("score").textContent = "No shared scores for " + year + " yet.";
+    $("score").textContent = "Add up your Codex, Claude Code and Cursor usage. Compare privately or share a score.";
   }
   $("open").textContent = mine() ? "My entry" : estimate ? "Edit estimate" : "Check my rank";
   $("count").textContent = rows.length + (rows.length === 1 ? " builder" : " builders");
   $("empty").hidden = !!rows.length;
+  if (publicBoard) $("empty").textContent = "No public entries for " + year + " yet. Only personal scans can join.";
   $("results").hidden = !rows.length;
   $("estimate").hidden = !estimate;
   if (estimate) {
@@ -173,18 +209,27 @@ async function loadYear() {
   privateReport = null;
   estimate = null;
   $("open").disabled = $("year").disabled = true;
-  message("feedback");
+  $("feedback").hidden = true;
+  if (publicBoard) {
+    $("quick").hidden = false;
+    $("scan-year").textContent = year;
+    $("prompt").textContent = aiPrompt();
+    $("quick-commands").textContent = quickStart();
+    $("copy-prompt").textContent = "Copy AI prompt";
+    $("withdraw").textContent = withdrawCommand();
+    $("copy").textContent = "Copy commands";
+  }
   try {
     rows = await board();
     draw();
     $("open").disabled = false;
-  } catch {
+  } catch (error) {
     rows = [];
     draw();
-    $("leader").textContent = "Unavailable";
-    $("score").textContent = "";
     $("empty").hidden = true;
-    message("feedback", "Could not load this board. Check the local server and reload.");
+    $("count").textContent = "Unavailable";
+    $("failure").textContent = publicBoard ? error.message : "Couldn’t load this board. Check the local server.";
+    $("feedback").hidden = false;
   } finally {
     $("year").disabled = false;
   }
@@ -212,10 +257,14 @@ function preview() {
   $("named").hidden = !named;
   $("confirm").hidden = !sharing && !remove;
   $("confirm").lastElementChild.textContent = remove ? "Remove my current entry from this board." :
-    demo ? "Show this demo entry until I reload." : "This is only my own usage. Show my entry on this board.";
+    demo ? "Show this demo entry until I reload." :
+    publicBoard ? "This is my personal usage. I agree to publish this entry on the internet." :
+    "This is only my own usage. Show my entry on this board.";
   $("description").textContent = sharing ?
-    (named ? "Shown on the board: your chosen name, " : "Shown on the board: a random alias, ") +
-    "the cutoff date and token total. A yearly profile code prevents duplicate entries and is never displayed." :
+    (publicBoard ? "Anyone online can see " : "This board will show ") +
+    (named ? "your chosen name" : "a random alias") + ", scan date and token total. " +
+    (publicBoard ? "Sharing sends a yearly profile ID to prevent duplicates. Your logs stay local. You need site storage to edit or delete your entry. Clearing this browser’s site data loses that access." :
+      demo ? "Your changes stay in this tab." : "A yearly profile code prevents duplicate entries and is never displayed.") :
     remove ? "This deletes your shared entry for " + year + ". Only the private estimate will remain in this tab." :
     "Your total stays in this tab. You won’t appear on the board.";
   const verb = mine() ? "Update entry" : named ? "Join with name" : "Join anonymously";
@@ -243,6 +292,10 @@ function preview() {
   $("projection").textContent = tokens ?
     fmt(tokens) + " tokens  ·  Projected #" + rankFor(tokens) + " of " + (others().length + 1) :
     sharing ? "Import a personal scan to join." : "Enter your tokens to see a private estimate.";
+  if (named && (name === "." || name === ".." || /^__.*__$/.test(name))) {
+    message("error", "That display name is reserved. Choose another name.");
+    return;
+  }
   if (named && name && (!/^[\p{L}\p{N}_. -]{1,32}$/u.test(name) || /^anon-/i.test(name))) {
     message("error", "Use letters, numbers, spaces, periods, underscores or hyphens. Anon- is reserved.");
     return;
@@ -374,9 +427,46 @@ $("file").onchange = async () => {
   }
 };
 $("open").onclick = edit;
+$("retry").onclick = loadYear;
+function setPanel(id) {
+  for (const button of document.querySelectorAll(".quick-options button")) {
+    const panel = $(button.getAttribute("aria-controls"));
+    panel.hidden = panel.id !== id;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+  }
+}
+for (const button of document.querySelectorAll(".quick-options button")) {
+  button.onclick = () => setPanel(button.getAttribute("aria-expanded") === "true" ? null : button.getAttribute("aria-controls"));
+}
+
+async function copyText(button, source, panel) {
+  const text = source.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (text === source.textContent) {
+      button.textContent = "Copied";
+      setTimeout(() => {
+        if (button.textContent === "Copied") {
+          button.textContent = panel === "prompt" ? "Copy AI prompt" : "Copy commands";
+        }
+      }, 2000);
+    }
+  } catch {
+    setPanel(panel);
+    const range = document.createRange();
+    range.selectNodeContents(source);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    button.textContent = "Copy selected text";
+    source.scrollIntoView({ block: "nearest" });
+  }
+}
+$("copy-prompt").onclick = () => copyText($("copy-prompt"), $("prompt"), "prompt");
+$("copy").onclick = () => copyText($("copy"), $("quick-commands"), "manual");
 $("forget").onclick = () => { estimate = privateReport = null; draw(); };
 $("rules").onclick = () => {
-  $("howto").textContent = command();
+  $("howto").textContent = hosted ? quickStart() : command();
   $("example").textContent = JSON.stringify({ year, codex: 2400000, claudeCode: 1700000, cursor: 900000 }, null, 2);
   $("help").showModal();
 };
@@ -385,17 +475,21 @@ for (const button of document.querySelectorAll(".close")) {
 }
 
 document.body.classList.toggle("demo", demo);
-$("source").textContent = demo ? "Sample data" : "Local board";
+$("source").textContent = demo ? "Sample data" : hosted ? "Public board" : "Local board";
+$("readme").href = $("repo").href + "#readme";
 $("seal").innerHTML = engraving();
+$("cli-management").hidden = !publicBoard;
 $("management").textContent = demo ?
-  "This demo uses fictional data. Changes disappear when you reload and never reach the local board." :
+  "This demo uses fictional data. Changes disappear on reload. Nothing reaches the leaderboard service." :
+  hosted ? "Anyone on the internet can read the public board. A yearly profile ID helps prevent duplicate scores. Your prompts, code and raw logs stay local. Browser entries require site storage. Use My entry in the original browser to edit or delete them. Clearing site data removes your access and leaves the entry online." :
   "One entry per year per local profile. Use My entry to change your name or withdraw. Keep your browser cookie to manage it. Clearing it or using another browser loses access.";
 if (!offline) {
   $("switch").hidden = false;
-  $("switch").textContent = demo ? "Local board" : "Try demo";
-  $("switch").href = demo ? "/" : "/?demo";
+  $("switch").textContent = demo ? hosted ? "Public board" : "Local board" : "Try demo";
+  $("switch").href = location.pathname + (demo ? "" : "?demo");
 }
 if (demo) $("notice").textContent = "Fictional entries. Reload to reset.";
+if (publicBoard) $("notice").textContent = "Self-reported usage · Only opt-in entries are public.";
 for (let y = current; y >= 2020; y--) $("year").add(new Option(y, y));
 $("year").onchange = loadYear;
 loadYear();

@@ -28,6 +28,9 @@ header { padding: 24px 0; border-bottom: 1px solid #4d4e48 }
 .brand i { width: 31px; height: 31px; background: repeating-conic-gradient(var(--ink) 0deg 6deg, transparent 6deg 15deg); border-radius: 50%; position: relative }
 .brand i:after { position: absolute; content: ""; inset: 33%; background: var(--ink); border-radius: 50% }
 .context { gap: 22px; color: var(--sub); font-size: 14px }
+#repo { display: inline-flex; align-items: baseline; gap: 6px; color: var(--ink); text-decoration: none; border-left: 1px solid #4d4e48; padding-left: 22px }
+#repo:hover { text-decoration: underline }
+#repo span { font-size: .94em }
 #source, .caps, th, .you, footer { font: 12px/1.3 var(--mono); letter-spacing: 1.25px; text-transform: uppercase }
 #source:before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 9px 1px 0; background: var(--ink); border-radius: 50% }
 body.demo #source:before { background: #edbc6a }
@@ -38,6 +41,8 @@ body.demo #source:before { background: #edbc6a }
 .caps:before { content: '✦'; font-size: 17px; vertical-align: -1px; margin-right: 10px; color: var(--ink) }
 h1 { font: italic 400 clamp(78px,8.8vw,120px)/1 var(--serif); margin: 14px 0 16px -.025em; letter-spacing: -.06em; overflow-wrap: anywhere }
 h1.long { font-size: clamp(48px,5vw,72px) }
+h1.intro { font-size: clamp(58px, 7.2vw, 96px); max-width: 7.2em; line-height: .95; text-wrap: balance }
+h1.intro + #score { max-width: 27em; line-height: 1.5; text-wrap: pretty }
 #score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; font-size: 17px; color: var(--sub) }
 #score strong { font: 400 clamp(24px,3vw,36px)/1.1 var(--serif); font-variant-numeric: lining-nums; letter-spacing: -.025em; color: var(--ink) }
 #standings { padding-top: 33px }
@@ -52,6 +57,27 @@ select { border: 1px solid #464740; padding: 6px 9px; border-radius: 7px; backgr
 aside, #feedback, #empty { border: 1px solid var(--line); padding: 16px; font-size: 15px; margin-bottom: 20px }
 #feedback { border-color: #af836e; color: #ffcfb4 }
 #empty { padding: 36px 16px; color: var(--sub); text-align: center; border-inline: 0 }
+html[data-hosted] #empty { text-align: left; padding: 18px 0; margin-bottom: 0; border-bottom: none }
+#quick { border-bottom: 1px solid #4d4e48; padding-block: 25px 23px }
+.quick-head { display: flex; align-items: center; justify-content: space-between; gap: 24px }
+#quick-title { font-size: 24px; letter-spacing: -.8px }
+#quick p { font-size: 15px; color: var(--sub); margin-top: 9px; max-width: 68ch; line-height: 1.5; text-wrap: pretty }
+#quick a, #quick strong { color: var(--ink); font-weight: 500 }
+#copy-prompt { flex-shrink: 0; min-width: 174px }
+#copy-prompt::before { content: "✦"; margin-right: 9px }
+#quick:not([hidden]) + #standings #open { color: var(--ink); background: none; box-shadow: inset 0 0 0 1px #5c5d55 }
+#quick:not([hidden]) + #standings #open:enabled:hover { background: #22231f }
+.quick-options { display: flex; gap: 24px; margin-top: 14px; font-size: 14px }
+.quick-options button::after { content: "+"; display: inline-block; margin-left: 7px; font: 14px var(--mono); color: var(--sub) }
+.quick-options button[aria-expanded=true]::after { content: "−" }
+#manual { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: auto 1fr; gap: 10px 4%; margin-top: 22px }
+#manual p { margin: 0; font-size: 14px }
+#manual .terminal { grid-column: 2; grid-row: 1/3; align-self: start }
+#prompt { margin: 20px 0 0; font: 14px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 95ch; color: #d9d9cf; padding-left: 18px; border-left: 2px solid #66675d }
+.terminal { background: #161715; min-width: 0; padding: 17px 20px; border: 1px solid var(--line); border-radius: 10px }
+.terminal > div { display: flex; justify-content: space-between; color: var(--sub); align-items: center; font-size: 13px; margin-bottom: 17px }
+.terminal span { font: 12px var(--mono); letter-spacing: .8px; text-transform: uppercase }
+#quick-commands { margin: 0; font: 13px/1.85 var(--mono); letter-spacing: -.14px; white-space: pre-wrap; overflow-wrap: anywhere }
 table { width: 100%; border-collapse: collapse; table-layout: fixed }
 th, td { padding: 16px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400 }
 th { padding: 0 0 12px; font-size: 11px; color: var(--sub) }
@@ -110,12 +136,18 @@ fieldset, legend { border: 0; padding: 0; margin: 0; min-width: 0 }
   .brand { font-size: 14px; gap: 7px }
   .brand i { width: 24px; height: 24px }
   #source { font-size: 10px; letter-spacing: .5px }
-  .context { flex-direction: column; align-items: end; gap: 3px; font-size: 12px }
+  .context { display: grid; grid-template-columns: auto auto; justify-items: end; gap: 5px 11px; font-size: 12px }
+  #source { grid-column: 1 / -1 }
+  #repo { padding-left: 10px; gap: 3px }
+  #switch[hidden] + #repo { grid-column: 1 / -1; border: none }
   .hero { min-height: 221px }
   .hero-text { width: 77%; padding: 36px 0 }
   #seal { width: 55%; right: -4%; opacity: .72; mask-image: linear-gradient(to right,transparent 5%, #000 64%) }
   h1 { font-size: clamp(42px,10.8vw,75px); margin: 18px 0 }
   h1.long { font-size: clamp(30px,6.4vw,46px) }
+  h1.intro { font-size: clamp(42px, 10vw, 66px); max-width: 5.1em }
+  h1.intro + #score { max-width: 88% }
+  .hero:has(.intro) #seal { width: 51%; right: -3%; mask-image: linear-gradient(to right,transparent 5%, #000 57%) }
   .caps { font-size: 10px; letter-spacing: 1px }
   #score { font-size: 14px; gap: 6px }
   #score strong { font-size: clamp(19px,5vw,30px) }
@@ -136,6 +168,17 @@ fieldset, legend { border: 0; padding: 0; margin: 0; min-width: 0 }
   .builder svg { width: 21px; height: 21px }
   .builder span:first-of-type { max-width: calc(100% - 27px) }
   .scale { display: none }
+  html[data-hosted] #empty { font-size: 14px }
+  #quick { padding-block: 21px }
+  .quick-head { flex-direction: column; align-items: flex-start; gap: 16px }
+  #quick-title { font-size: 21px }
+  #quick p { font-size: 14px }
+  #copy-prompt { min-width: 150px }
+  .quick-options { font-size: 13px; gap: 18px }
+  #manual { display: flex; flex-direction: column; gap: 14px }
+  #prompt { font-size: 13px; padding-left: 12px }
+  .terminal { width: 100%; padding: 14px }
+  #quick-commands { font-size: 12px; line-height: 1.65 }
   footer { gap: 8px; padding: 20px 0 }
   dialog { padding: 20px }
   .modes label { font-size: 13px }
@@ -148,6 +191,8 @@ fieldset, legend { border: 0; padding: 0; margin: 0; min-width: 0 }
   .summary { font-size: 11px }
   .import { font-size: 11px }
   .input-title { font-size: 13px }
+  .context { gap: 5px 6px }
+  #repo { padding-left: 6px }
 }
 
 

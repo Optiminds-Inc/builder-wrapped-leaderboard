@@ -1,0 +1,88 @@
+import { collection, doc, getDoc, getDocs, Timestamp, writeBatch } from "firebase/firestore/lite";
+
+function hex(bytes) {
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomId(length) {
+  return hex(crypto.getRandomValues(new Uint8Array(length)));
+}
+
+async function profileHash(year, report) {
+  // The UI already validated the file. Never send it or its original ID to Firestore.
+  if (report.year !== year || report.format !== "bw-personal-v1" ||
+      !/^[0-9a-f]{64}$/.test(report.participant) || !Number.isSafeInteger(report.tokens) ||
+      report.tokens <= 0) throw new Error("Choose a personal scan for this year.");
+  const input = new TextEncoder().encode("wrapped|" + year + "|" + report.participant);
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", input)));
+}
+
+export async function accessBoard(db, uid, year, method, body, onSaved = () => {}) {
+  if (!Number.isInteger(year) || year < 2020 || year > new Date().getUTCFullYear()) {
+    throw new Error("Choose a valid year.");
+  }
+  const base = doc(db, "wrappedYears", String(year));
+  const owner = uid ? doc(base, "owners", uid) : null;
+  let previous = owner && (await getDoc(owner)).data();
+  let myId = previous?.id;
+  if (method !== "GET") {
+    if (!owner || body?.year !== year) throw new Error("Reload the board and try again.");
+    const batch = writeBatch(db);
+    if (method === "DELETE") {
+      if (!previous) throw new Error("This browser has no entry for this year.");
+      batch.delete(doc(base, "scores", previous.id));
+      batch.delete(doc(base, "profiles", previous.profile));
+      batch.delete(doc(base, "names", previous.nameKey));
+      batch.delete(owner);
+      myId = null;
+    } else if (method === "POST") {
+      const { report, visibility, consent, personal } = body;
+      const anonymous = visibility === "anonymous";
+      if (personal !== true || consent !== true || (!anonymous && visibility !== "named")) {
+        throw new Error("Confirm your own usage before sharing.");
+      }
+      if (!previous && !report) throw new Error("Import a personal scan first.");
+      const profile = report ? await profileHash(year, report) : previous.profile;
+      if (previous && previous.profile !== profile) {
+        throw new Error("This report belongs to a different scan profile.");
+      }
+      myId ||= randomId(16);
+      const ref = doc(base, "scores", myId);
+      const old = previous && (await getDoc(ref)).data();
+      const name = anonymous ? (old?.anonymous ? old.name : "Anon-" + randomId(4).toUpperCase()) : body.name;
+      if (!name || !/^[\p{L}\p{N}_. -]{1,32}$/u.test(name) || name.trim() !== name ||
+          name === "." || name === ".." || /^__.*__$/.test(name) || (!anonymous && /^anon-/i.test(name))) {
+        throw new Error("Choose a valid display name.");
+      }
+      const nameKey = name.toLowerCase();
+      if (report) {
+        const through = Timestamp.fromDate(new Date(report.through + "T00:00:00Z"));
+        if (old && through.seconds < old.through.seconds) throw new Error("Use a scan at least as recent as your last one.");
+        batch.set(ref, { name, anonymous, tokens: report.tokens, through });
+      } else {
+        batch.update(ref, { name, anonymous });
+      }
+      if (!previous) batch.set(doc(base, "profiles", profile), { uid });
+      if (nameKey !== previous?.nameKey) {
+        if (previous) batch.delete(doc(base, "names", previous.nameKey));
+        batch.set(doc(base, "names", nameKey), { uid });
+        batch.set(owner, { id: myId, nameKey, profile });
+      }
+    } else {
+      throw new Error("Unsupported action.");
+    }
+    await batch.commit();
+    onSaved();
+  }
+
+  const snapshot = await getDocs(collection(base, "scores"));
+  const rows = snapshot.docs.map(record => {
+    const { anonymous, name, tokens, through } = record.data();
+    return { anonymous, name, tokens, through: through.toDate().toISOString().slice(0, 10), mine: record.id === myId };
+  });
+  rows.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name, "en"));
+  rows.forEach((row, index) => {
+    row.rank = index && rows[index - 1].tokens === row.tokens ? rows[index - 1].rank : index + 1;
+  });
+  return rows;
+}
