@@ -37,7 +37,7 @@ async function card() {
       documentElement: {hasAttribute: () => true}, getElementById:get, querySelectorAll:() => [],
       createElement:node, createElementNS:node, createDocumentFragment:node
     },
-    WrappedCloud: {board:async () => [row], details:async () => ({})},
+    WrappedCloud: {board:async () => [row], id:value => value === row ? "a".repeat(32) : null, details:async () => ({})},
     WrappedCard: {
       board:"https://rook.build/wrapped/", avatarURL:() => null, socials:() => [], photo:async () => null,
       paint(canvas, score, view) { canvas.view = view; }
@@ -82,7 +82,12 @@ for (const [platform, destination] of Object.entries({
     assert.equal(page.visits.length, 1);
     const [url] = page.visits;
     assert.equal(url.origin + url.pathname, destination);
-    if (platform !== "tiktok") assert.ok(decodeURIComponent(url.search).includes("utm_source=" + platform));
+    if (platform !== "tiktok") {
+      const link = new URL(url.searchParams.get("url") || url.searchParams.get("text").split("\n").pop());
+      assert.equal(link.searchParams.get("utm_source"), platform);
+      assert.equal(link.searchParams.get("year"), String(new Date().getUTCFullYear()));
+      assert.equal(link.searchParams.get("id"), "a".repeat(32));
+    }
   });
 }
 

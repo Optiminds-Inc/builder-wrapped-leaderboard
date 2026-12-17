@@ -67,15 +67,24 @@ export async function accessBoard(db, uid, year, method, body, { readBack = true
       }
       const nameKey = name.toLowerCase();
       const publicFields = profileForWrite(body.profile, old, anonymous);
+      const search = { nameKey };
+      for (const field of ["x", "tiktok"]) {
+        if (publicFields[field]) search[field + "Key"] = publicFields[field].toLowerCase();
+        else if (!report) search[field + "Key"] = deleteField();
+      }
       if (report) {
         const through = Timestamp.fromDate(new Date(report.through + "T00:00:00Z"));
         if (old && through.seconds < old.through.seconds) throw new Error("Use a scan at least as recent as your last one.");
-        batch.set(ref, { name, anonymous, tokens: report.tokens, through, ...publicFields });
+        batch.set(ref, { name, anonymous, tokens: report.tokens, through, ...publicFields, ...search });
       } else {
         // Do not overwrite a concurrently refreshed total during profile edits.
-        const patch = { name, anonymous };
+        const patch = { name, anonymous, ...search };
         if (anonymous || body.profile !== undefined) {
           for (const field of profileFields) patch[field] = publicFields[field] ?? deleteField();
+        }
+        if (anonymous) {
+          patch.details = deleteField();
+          patch.activity = deleteField();
         }
         batch.update(ref, patch);
       }

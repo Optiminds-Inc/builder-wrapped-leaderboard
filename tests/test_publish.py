@@ -37,7 +37,8 @@ class Publishing(unittest.TestCase):
             self.assertIn("2024-09-30", text)
             self.assertIn("No network request", text)
             self.assertNotIn(self.report["participant"], text)
-            self.invoke("--withdraw", "2024")
+            self.assertNotIn("?year=", text)
+            self.assertNotIn("?year=", self.invoke("--withdraw", "2024"))
             for invalid in (["--scan", "--confirm"], ["--publish", str(self.path), "--confirm"],
                             ["--publish", str(self.path), "--name", "Anon-ME", "--confirm"],
                             ["--publish", str(self.path), "--anonymous", "--conf"]):
@@ -98,10 +99,20 @@ class Publishing(unittest.TestCase):
                 patch.object(publish, "session", return_value=("owner", "TEMPORARY_AUTH")):
             out = self.invoke("--publish", str(self.path), "--name", "Rook", "--confirm")
             self.assertNotIn("TEMPORARY_AUTH", out)
+            self.assertNotIn(self.report["participant"], out)
+            self.assertNotIn(self.report["checksum"], out)
             self.assertEqual(len(state), 4)
-            score = next(v["fields"] for k,v in state.items() if "/scores/" in k)
-            self.assertEqual(set(score), {"anonymous", "name", "through", "tokens"})
-            self.invoke("--publish", str(self.path), "--anonymous", "--confirm")
+            public_path = next(k for k in state if "/scores/" in k)
+            score_id = public_path.rsplit("/", 1)[1]
+            self.assertRegex(score_id, r"^[a-f0-9]{32}$")
+            url = "https://rook.build/wrapped/?year=2024&id=" + score_id
+            self.assertTrue(out.rstrip().endswith(url))
+            score = state[public_path]["fields"]
+            self.assertEqual(set(score), {"anonymous", "name", "nameKey", "through", "tokens"})
+            self.assertEqual(score["nameKey"], {"stringValue": "rook"})
+            out = self.invoke("--publish", str(self.path), "--anonymous", "--confirm")
+            self.assertTrue(out.rstrip().endswith(url))
+            self.assertIn("keeps the same public link", out)
             self.assertEqual(len(state), 4)
-            self.invoke("--withdraw", "2024", "--confirm")
+            self.assertNotIn("?year=", self.invoke("--withdraw", "2024", "--confirm"))
             self.assertEqual(state, {})

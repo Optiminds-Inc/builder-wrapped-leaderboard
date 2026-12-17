@@ -3,17 +3,25 @@ const assert = require("node:assert/strict");
 
 const config = { projectId: "demo-test", apiKey: "demo" };
 const profileKey = "firebase:authUser:demo:builder-wrapped";
-const cacheKey = "wrapped:public:v1:demo-test:2024";
+const cacheKey = "wrapped:public:v2:demo-test:2024";
 const id = "c".repeat(32);
+const prefix = "projects/demo-test/databases/(default)/documents/wrappedYears/2024/scores/";
+const identifierFor = n => n.toString(16).padStart(32, "0");
 function score(name, tokens, identifier = id) {
-  return { name: "scores/" + identifier, fields: {
+  return { name: prefix + identifier, fields: {
     name: { stringValue: name }, anonymous: { booleanValue: name.startsWith("Anon-") },
     through: { timestampValue: "2024-06-10T00:00:00Z" }, tokens: { integerValue: String(tokens) },
     x: { stringValue: "test" }, tiktok: { stringValue: "not/a/handle" }
   } };
 }
 function result(...documents) {
-  return { ok: true, json: async () => ({ documents }) };
+  return { ok: true, json: async () => documents.length ? documents.map(document => ({ document })) : [{readTime:"2024-01-01T00:00:00Z"}] };
+}
+function aggregate(n) {
+  return { ok: true, json: async () => [{ result: { aggregateFields: { n: { integerValue: String(n) } } } }] };
+}
+function request(call) {
+  return JSON.parse(call.options.body).structuredQuery;
 }
 async function setup(t, pages, owner) {
   const storage = new Map();
@@ -40,13 +48,23 @@ async function setup(t, pages, owner) {
   return { storage, calls, start };
 }
 
-test("one anonymous cold GET, immediately cached public scores and a fresh read on return", async t => {
+test("one anonymous cold query, immediately cached public scores and a fresh read on return", async t => {
   const { storage, calls, start } = await setup(t, [result(score("Ada", 80)), result()]);
   const first = start();
   assert.equal(calls.length, 1);
   const rows = await first.board(2024);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /documents\/wrappedYears\/2024\/scores\?pageSize=/);
+  assert.equal(calls[0].url, "https://firestore.googleapis.com/v1/" + prefix.slice(0, -8) + ":runQuery");
+  assert.equal(calls[0].options.method, "POST");
+  assert.equal(request(calls[0]).limit, 50);
+  assert.equal(request(calls[0]).startAt, undefined);
+  assert.deepEqual(request(calls[0]).orderBy, ["tokens","__name__"].map(fieldPath => ({field:{fieldPath},direction:"DESCENDING"})));
+  assert.equal(await first.total(2024), 1);
+  assert.equal(await first.lookup(2024, id), rows[0]);
+  assert.equal(first.id(rows[0]), id);
+  assert.equal(first.id(first.cached(2024)[0]), null);
+  assert.deepEqual(await first.board(2024), rows);
+  assert.equal(calls.length, 1);
   assert.equal(calls[0].options.credentials, "omit");
   assert.equal(calls[0].options.referrerPolicy, "no-referrer");
   assert.equal(await first.identify(2024, rows), undefined);
@@ -60,14 +78,11 @@ test("one anonymous cold GET, immediately cached public scores and a fresh read 
 });
 
 test("pages, tied ranks, anonymous profile stripping and field validation", async t => {
-  const first = { ok: true, json: async () => ({
-    documents: [score("Betty", 80)], nextPageToken: "suffix+/="
-  }) };
   const { calls, start } = await setup(t, [
-    first, result(score("Ada", 80, "b"), score("Anon-012345AB", 11, "a"))
+    result(score("Ada", 80), score("Betty", 80, "b".repeat(32)), score("Anon-012345AB", 11, "a".repeat(32)))
   ]);
   const rows = await start().board(2024);
-  assert.equal(new URL(calls[1].url).searchParams.get("pageToken"), "suffix+/=");
+  assert.equal(calls.length, 1);
   assert.deepEqual(rows.map(r => r.rank), [1, 1, 3]);
   assert.equal(rows[0].name, "Ada");
   assert.equal(rows[0].x, "test");
@@ -76,14 +91,14 @@ test("pages, tied ranks, anonymous profile stripping and field validation", asyn
 });
 
 test("failed pages cannot replace a good snapshot. Expired and malformed caches are discarded", async t => {
-  const loop = { ok: true, json: async () => ({ nextPageToken: "cursor" }) };
+  const malformed = { ok: true, json: async () => [{ error: {} }] };
   const { storage, start } = await setup(t, [
-    result(score("A", 10)), loop, loop, result(score("B", "1e3")), { ok: false }, result()
+    result(score("A", 10)), malformed, result(score("B", "1e3")), { ok: false }, result()
   ]);
   const api = start();
   const good = await api.board(2024);
   for (let i = 0; i < 3; i++) {
-    await assert.rejects(api.board(2024), /refresh/);
+    await assert.rejects(start().board(2024), /refresh/);
     assert.deepEqual(api.cached(2024), good);
   }
   storage.set(cacheKey, JSON.stringify({ at: Date.now() - 61000, rows: good }));
@@ -93,7 +108,7 @@ test("failed pages cannot replace a good snapshot. Expired and malformed caches 
   assert.equal(api.cached(2024), null);
   Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw Error(); } });
   assert.equal(api.cached(2024), null);
-  assert.deepEqual(await api.board(2024), []);
+  assert.deepEqual(await start().board(2024), []);
 });
 
 test("legacy withdrawal refreshes masked rows and preserves on-demand details", async t => {
@@ -116,7 +131,7 @@ test("legacy withdrawal refreshes masked rows and preserves on-demand details", 
   assert.deepEqual(api.cached(2024), remaining);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].url, calls[1].url);
-  assert.ok(!new URL(calls[1].url).searchParams.getAll("mask.fieldPaths").includes("details"));
+  assert.ok(!request(calls[1]).select.fields.some(f => f.fieldPath === "details"));
   assert.deepEqual(await api.details(remaining[0]), sample);
   assert.doesNotMatch(storage.get(cacheKey), /Bob|details|days|Codex/);
 });
@@ -148,15 +163,15 @@ test("details are opt-in, fetched only for a live named score, and never cached"
   const row = score("Ada", 80);
   row.fields.details = { stringValue: JSON.stringify(sample) };
   const { storage, calls, start } = await setup(t, [
-    result(row, score("Anon-012345AB", 50), score("BadID", 5, "short")),
+    result(row, score("Anon-012345AB", 50, "a".repeat(32))),
     detailsResponse(), { ok: false, status: 404 }
   ]);
   const api = start();
-  const [live, hidden, bad] = await api.board(2024);
+  const [live, hidden] = await api.board(2024);
   assert.ok(!("details" in live));
-  assert.deepEqual(new URL(calls[0].url).searchParams.getAll("mask.fieldPaths").sort(),
+  assert.deepEqual(request(calls[0]).select.fields.map(f => f.fieldPath).sort(),
     ["activity", "anonymous", "avatar", "name", "through", "tiktok", "tokens", "x"]);
-  for (const input of [api.cached(2024)[0], { ...live }, hidden, bad, null]) {
+  for (const input of [api.cached(2024)[0], { ...live }, hidden, null]) {
     assert.equal(await api.details(input), null);
   }
   assert.equal(calls.length, 1);
@@ -214,7 +229,7 @@ test("only named rows with valid UTC activity can display a compact preview", as
   const strip = "6" + "0".repeat(158) + "125"; // 2024-06-10 includes Feb 29
   const rows = [strip, strip, strip.slice(1), "0".repeat(162), "6".repeat(162),
     "6".repeat(161) + "4", "7" + strip.slice(1), 123].map((value,i) => {
-    const item = score(i === 1 ? "Anon-012345AB" : "Ada " + i, 500-i);
+    const item = score(i === 1 ? "Anon-012345AB" : "Ada " + i, 500-i, identifierFor(i));
     item.fields.activity = {stringValue:value};
     return item;
   });
@@ -262,4 +277,140 @@ test("malformed activity, conflicts and unapproved extra dates cannot enter deta
   const [live] = await api.board(2024);
   for (const _ of bad) assert.equal(await api.details(live), null);
   assert.equal(await api.details(live), null);
+});
+
+function page() {
+  return Array.from({length:50}, (_,i) => score("Builder " + i, 200 - i, identifierFor(1000-i)));
+}
+
+test("middle of a tie uses all cursor values, skips a moved record and retries the same page", async t => {
+  const docs = page();
+  const { calls, start } = await setup(t, [
+    result(...docs), {ok:false, status:503},
+    result(score("Tied", 151, identifierFor(900)), score("Builder 2", 145, identifierFor(998)), score("Last", 110))
+  ]);
+  const api = start();
+  const first = await api.board(2024);
+  assert.equal(calls.length, 1);
+  assert.equal(first.length, 50);
+  assert.equal(api.hasMore(2024), true);
+  await assert.rejects(api.more(2024), /public score/);
+  assert.equal(api.hasMore(2024), true);
+  const [second, overlapping] = await Promise.all([api.more(2024), api.more(2024)]);
+  assert.deepEqual(overlapping, []);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(request(calls[1]), request(calls[2]));
+  assert.deepEqual(request(calls[1]).startAt, {
+    values: [{ integerValue: "151" }, {referenceValue:docs[49].name}], before:false
+  });
+  assert.deepEqual(second.map(row => [row.name,row.rank]), [["Tied",50],["Last",52]]);
+  assert.equal(await api.total(2024), 52);
+  assert.equal(api.hasMore(2024), false);
+  assert.deepEqual(await api.more(2024), []);
+  assert.equal(api.cached(2024).length, 50);
+});
+
+test("a large board only queries 50 rows and a cached scalar count", async t => {
+  const { calls, start } = await setup(t, [result(...page()), aggregate(100000), aggregate(100001)]);
+  const api = start();
+  const session = new Map();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", {configurable:true, value:{
+    getItem:k => session.get(k), setItem:(k,v) => session.set(k,v)
+  }});
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+    else delete globalThis.sessionStorage;
+  });
+  const rows = await api.board(2024);
+  assert.equal(rows.length, 50);
+  assert.equal(await api.total(2024), 100000);
+  assert.equal(await api.total(2024), 100000);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].url, /2024:runAggregationQuery$/);
+  const count = JSON.parse(calls[1].options.body).structuredAggregationQuery;
+  assert.deepEqual(count.aggregations, [{alias:"n",count:{}}]);
+  assert.deepEqual(count.structuredQuery, {from:[{collectionId:"scores"}]});
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 61000);
+  assert.equal(await api.total(2024), 100001);
+});
+
+test("search uses a bounded case-insensitive prefix, merges public handles, never returns private fields", async t => {
+  const one = score("Rook", 100);
+  one.fields.x.stringValue = "Rook1";
+  one.fields.tiktok.stringValue = "rookt";
+  const anon = score("Anon-CAFEBABE", 100, "a".repeat(32));
+  anon.fields.x.stringValue = "Rook0";
+  const other = score("Bob", 25, "b".repeat(32));
+  other.fields.tiktok.stringValue = "Rook";
+  const { calls, start } = await setup(t, [
+    result(), result(one), result(one,anon), result(one,other), result(anon)
+  ]);
+  const api = start();
+  await api.board(2024);
+  assert.deepEqual(await api.find(2024, ""), []);
+  assert.deepEqual(await api.find(2024, "@"), []);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(await api.find(2024, " RoO "), [{id,name:"Rook",x:"Rook1",tiktok:"rookt"}]);
+  assert.deepEqual((await api.find(2024, "@Rook")).map(s => s.name), ["Bob","Rook"]);
+  assert.deepEqual((await api.find(2024, "anon-"))[0], {name:"Anon-CAFEBABE",id:"a".repeat(32)});
+  const qs = calls.slice(1).map(request);
+  assert.deepEqual(qs.map(q => q.orderBy[0].field.fieldPath), ["nameKey","xKey","tiktokKey","nameKey"]);
+  for (const q of qs) {
+    assert.equal(q.limit, 8);
+    assert.deepEqual(q.select.fields.map(f => f.fieldPath), ["name","anonymous","x","tiktok"]);
+  }
+  assert.deepEqual(qs[0].startAt, {before:true,values:[{stringValue:"roo"}]});
+  assert.deepEqual(qs[0].endAt, {before:false,values:[{stringValue:"roo\u{10ffff}"}]});
+});
+
+test("lookups use strictly greater token counts for global rank, including an off-page legacy owner", async t => {
+  const owner = async () => id;
+  const { calls, start, storage } = await setup(t, [
+    result(...page()), detailsResponse(), aggregate(127), detailsResponse(), {ok:false, status:404}
+  ],owner);
+  const api=start();
+  const rows=await api.board(2024);
+  assert.equal(await api.lookup(2024,".."), null);
+  assert.equal(calls.length,1);
+  storage.set(profileKey,"local");
+  const row = await api.identify(2024,rows);
+  assert.equal(row.rank,128);
+  assert.equal(await api.lookup(2024,id),row);
+  assert.equal(api.id(row), id);
+  assert.equal(row.mine,false);
+  assert.equal(calls.length,3);
+  const count = JSON.parse(calls[2].options.body).structuredAggregationQuery;
+  assert.deepEqual(count.structuredQuery.where.fieldFilter,
+    {field:{fieldPath:"tokens"},op:"GREATER_THAN",value:{integerValue:"80"}});
+  assert.deepEqual(await api.details(row),sample);
+  assert.equal(await api.lookup(2024,"d".repeat(32)),null);
+  assert.doesNotMatch(storage.get(cacheKey), /Ada|details|days|Codex/);
+});
+
+test("malformed references, oversized results and invalid count responses fail closed", async t => {
+  const { start } = await setup(t, [
+    result(score("Bad", 80, "short")),result(...page(),score("Excess", 80)),detailsResponse(),aggregate(-1)
+  ]);
+  const api=start();
+  await assert.rejects(api.board(2024), /refresh/);
+  await assert.rejects(api.board(2024), /refresh/);
+  await assert.rejects(api.lookup(2024,id), /count/);
+});
+
+test("full first page of public thumbnails fits the cache and the obsolete snapshot is discarded", async t => {
+  const docs = page();
+  const avatar = "/9j/" + "A".repeat(16376) + "/9k=";
+  for (const doc of docs) doc.fields.avatar = { stringValue: avatar };
+  const { start, storage } = await setup(t, [result(...docs)]);
+  const oldKey = cacheKey.replace(":v2:",":v1:");
+  storage.set(oldKey, JSON.stringify({ at: Date.now(), rows:[{ name: "Obsolete" }] }));
+  const api = start();
+  assert.equal(api.cached(2024), null);
+  assert.equal(storage.has(oldKey), false);
+  const rows = await api.board(2024);
+  assert.equal(rows[0].avatar, avatar);
+  assert.deepEqual(api.cached(2024), rows);
+  assert.ok(storage.get(cacheKey).length > 800000);
 });

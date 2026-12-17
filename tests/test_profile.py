@@ -83,6 +83,8 @@ class ProfileTest(unittest.TestCase):
     def test_disallow_unknown_and_anonymous_fields(self):
         call = Mock()
         for name, entry in ((None, {"x": "alice"}), ("Alice", {"email": "private"}),
+                            ("Alice", {"nameKey": "another"}), ("Alice", {"xKey": "another"}),
+                            ("Alice", {"tiktokKey": "another"}),
                             ("Alice", {"avatar": "https://example.org/avatar.jpg"}),
                             ("Alice", {"avatar": "/9j/" + "A"*16384})):
             with self.assertRaises(ValueError):
@@ -113,16 +115,22 @@ class ProfileTest(unittest.TestCase):
             return next(item["fields"] for key, item in state.items() if "/scores/" in key)
 
         self.network.side_effect = fake
-        minimal = {"anonymous", "name", "through", "tokens"}
+        minimal = {"anonymous", "name", "nameKey", "through", "tokens"}
         with patch.object(publish, "session", return_value=("owner", "sample")):
             cmd = ["--publish", self.summary, "--confirm"]
-            self.run_cli(*cmd, "--name", "Test", "--x", "@me", "--tiktok", "my.videos")
-            self.assertEqual(score_fields()["x"], {"stringValue": "me"})
-            self.assertEqual(set(score_fields()), minimal | {"x", "tiktok"})
-            self.run_cli(*cmd, "--name", "Test", "--tiktok", "my.videos")
-            self.assertEqual(set(score_fields()), minimal | {"tiktok"})
+            self.run_cli(*cmd, "--name", "Test", "--x", "@Me", "--tiktok", "My.Videos")
+            self.assertEqual(score_fields()["x"], {"stringValue": "Me"})
+            self.assertEqual(score_fields()["xKey"], {"stringValue": "me"})
+            self.assertEqual(score_fields()["tiktok"], {"stringValue": "My.Videos"})
+            self.assertEqual(score_fields()["tiktokKey"], {"stringValue": "my.videos"})
+            self.assertEqual(set(score_fields()), minimal | {"x", "xKey", "tiktok", "tiktokKey"})
+            self.run_cli(*cmd, "--name", "Kai 新", "--tiktok", "New.Name")
+            self.assertEqual(score_fields()["nameKey"], {"stringValue": "kai 新"})
+            self.assertEqual(score_fields()["tiktokKey"], {"stringValue": "new.name"})
+            self.assertEqual(set(score_fields()), minimal | {"tiktok", "tiktokKey"})
             self.run_cli(*cmd, "--anonymous")
             self.assertEqual(set(score_fields()), minimal)
+            self.assertEqual(score_fields()["nameKey"]["stringValue"], score_fields()["name"]["stringValue"].lower())
             self.assertEqual(len(state), 4)
 
     @unittest.skipUnless(Image, "Avatars require optional Pillow")

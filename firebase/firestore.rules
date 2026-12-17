@@ -49,18 +49,24 @@ service cloud.firestore {
 
       function validProfile(data) {
         return data.anonymous
-          ? !data.keys().hasAny(['avatar', 'x', 'tiktok', 'details', 'activity'])
+          ? !data.keys().hasAny(['avatar', 'x', 'xKey', 'tiktok', 'tiktokKey', 'details', 'activity'])
           : (!('details' in data) || validDetails(data.details))
             && (!('activity' in data) || validActivity(data))
             && (!('avatar' in data) || validAvatar(data.avatar))
-            && (!('x' in data) || (data.x is string && data.x.matches('[A-Za-z0-9_]{1,15}')))
-            && (!('tiktok' in data) || (data.tiktok is string && data.tiktok.size() >= 2
-              && data.tiktok.size() <= 24 && data.tiktok.matches('[A-Za-z0-9_]+([.][A-Za-z0-9_]+)*')));
+            && ('x' in data
+              ? 'xKey' in data && data.x is string && data.x.matches('[A-Za-z0-9_]{1,15}') && data.xKey == data.x.lower()
+              : !('xKey' in data))
+            && ('tiktok' in data
+              ? 'tiktokKey' in data && data.tiktok is string && data.tiktok.size() >= 2 && data.tiktok.size() <= 24
+                && data.tiktok.matches('[A-Za-z0-9_]+([.][A-Za-z0-9_]+)*') && data.tiktokKey == data.tiktok.lower()
+              : !('tiktokKey' in data));
       }
 
       function validScore(data) {
-        return data.keys().hasOnly(['name', 'anonymous', 'tokens', 'through', 'avatar', 'x', 'tiktok', 'details', 'activity'])
+        return data.keys().hasOnly(['name', 'nameKey', 'anonymous', 'tokens', 'through', 'avatar',
+                                    'x', 'xKey', 'tiktok', 'tiktokKey', 'details', 'activity'])
           && data.name is string && data.name == data.name.trim()
+          && 'nameKey' in data && data.nameKey == data.name.lower()
           && data.name.matches('[\\p{L}\\p{N}_. -]{1,32}')
           && !(data.name in ['.', '..']) && !data.name.matches('__.*__')
           && data.anonymous is bool
@@ -76,7 +82,7 @@ service cloud.firestore {
       function linkedScore(id) {
         let after = getAfter(owner()).data;
         return validScore(request.resource.data)
-          && after.id == id && after.nameKey == request.resource.data.name.lower();
+          && after.id == id && after.nameKey == request.resource.data.nameKey;
       }
 
       // Only display fields are readable. IDs are random and independent of the owner.

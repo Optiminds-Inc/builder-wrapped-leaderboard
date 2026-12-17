@@ -21,6 +21,14 @@
 
 The prompt asks the agent to use personal records, exclude duplicates and disclose gaps. The site has no manual score entry. You can run the same workflow yourself without a sign-in or provider API keys.
 
+## Find your rank
+
+Once you've approved a public submission, the CLI prints a link to your entry for that year. On [the public board](https://rook.build/wrapped/), type the start of a public name or alias, or enter `@` followed by an X or TikTok handle. Search ignores case. Use the arrow keys and Enter or tap a result. Your position is always across the full board for that year. Equal token totals share a rank.
+
+Select **Remember my rank** to keep a shortcut in this browser. On your next visit, **My rank** shows the change since your previous visit. Choose **Forget on this browser** to clear it. Opening someone else's link never switches your shortcut. Each year is separate. A shared device can show your saved rank to other users.
+
+Only the public entry ID and last rank are saved for that year's shortcut. It grants no account access. The public list can also be cached for a minute while it refreshes. Private scans are excluded from search.
+
 ## Run the CLI
 
 Start with Git and Python 3.10+. For compressed Codex archives, use Python 3.14+ with `compression.zstd` or install `zstandard`. List recognized token sources without opening your usage records.
@@ -123,13 +131,15 @@ Choose a preview below. Every public entry shows the year, cutoff, token total, 
 
 **Publish or update** by repeating the reviewed command with `--confirm` after explicit approval. An update replaces the entry and clears any omitted fields, including activity. Preview withdrawal with `python3 -m leaderboard --withdraw 2026` and add `--confirm` to remove the entry. Legacy browser entries can be removed in the original browser.
 
+Update existing CLI checkouts before publishing. Public scores now include lowercase search fields for the name and any public handles. Switching to an alias keeps the same public record ID, so someone who saved the link can still associate it with an earlier name.
+
 The public board uses anonymous Firebase authentication. Private ownership records link the account to a score ID, a yearly profile hash and a name claim. Withdrawal removes the score and claims. The authentication identity remains available for reuse.
 
 Protect `profile.key` and `identity-YYYY.json` in `~/.local/share/builder-wrapped/`. Losing the original CLI identity can prevent updates or withdrawal.
 
 ### Share a card
 
-Open a leaderboard row. For entries with details, swipe, use the dots or press the arrow keys to switch between Activity, Monthly, Daily and Rank. Select a social platform to copy the current PNG and open its composer or upload page directly. Paste the image where supported. If clipboard access is blocked, download the PNG and attach it yourself. You control the final post. The QR code links to the leaderboard without personal identifiers.
+Open a leaderboard row. For entries with details, swipe, use the dots or press the arrow keys to switch between Activity, Monthly, Daily and Rank. Select a social platform to copy the current PNG and open its composer or upload page directly. Paste the image where supported. If clipboard access is blocked, download the PNG and attach it yourself. You control the final post. For named entries, the composer link can include the public year and record ID. The QR code links to the leaderboard without personal identifiers.
 
 ## Troubleshooting
 
@@ -153,6 +163,8 @@ node --test tests/*.test.cjs
 
 ### Host a public board
 
+The hosted page requests up to 50 scores per page, ordered by tokens and document ID. Scroll to load more or use the button. Search uses the public `nameKey`, `xKey` and `tiktokKey` indexes and displays up to eight suggestions. For a selected score outside the first page, the browser counts scores strictly above its total to preserve ties. The private `--rank` command still compares public scores locally so a private token total stays on the device.
+
 The hosted page loads a small activity summary with each opted-in score. A cached board can appear for up to one minute during refresh. The page fetches exact daily counts and breakdowns when you open a card.
 
 Use Node 20+ and an isolated Firebase project with Anonymous Authentication and a default Firestore database. Review and deploy the [Firestore rules](firebase/firestore.rules). Merge them with any existing rules if the database is shared.
@@ -163,5 +175,9 @@ node firebase/build.mjs /path/to/public-firebase-web-config.json
 ```
 
 Supply only browser SDK fields `projectId`, `apiKey`, `appId` and `authDomain`. Keep admin credentials outside the build. Serve only `firebase/dist/` over HTTPS at a directory URL ending in `/`. For another deployment, update the project and URL settings in `leaderboard/publish.py`, `leaderboard/remote.py` and `leaderboard/web/card.js`.
+
+For an existing board, coordinate the CLI and rule update. The new rules require matching search fields on every score write. For each existing year, preview `python3 firebase/backfill-search.py PROJECT_ID YEAR` with an authorized Google Cloud CLI account. Add `--apply` to populate only missing public keys with update-time preconditions. Re-run the preview to verify zero pending rows. Use an isolated project for testing.
+
+With Python Playwright and WebKit installed, run `python3 tests/browser_search.py` for an offline browser test with synthetic scores.
 
 For Firestore integration tests, use Java 21+, set `FIRESTORE_EMULATOR_JAR` to the local emulator JAR and run `node tests/firestore-rules.mjs --sdk`.
