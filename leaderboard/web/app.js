@@ -2,7 +2,11 @@
 
 const $ = id => document.getElementById(id);
 const publicBoard = document.documentElement.hasAttribute("data-hosted");
-const year = new Date().getUTCFullYear();
+const currentYear = new Date().getUTCFullYear();
+const params = new URLSearchParams(location.search);
+const requested = Number(params.get("year"));
+const year = publicBoard && Number.isInteger(requested) && requested >= 2020 && requested <= currentYear
+  ? requested : currentYear;
 const fmt = n => n.toLocaleString("en-US");
 let rows = [];
 let refreshing;
@@ -14,14 +18,15 @@ Ask in my language before scanning. Confirm which personal accounts and local hi
 Honor pledge
 I will count only my user's recorded personal AI coding usage for ${year}. I will use UTC timestamps and keep original dates for date-only summaries. I will never type in a score, invent or edit usage records, estimate missing tokens, or include other people's usage. I will use the CLI's supported counts, count input and output once, and include cached tokens only once. I will not add an API export on top of the same tool calls or count a model as a separate tool. I will use local counts first for each tool and date, disclose possible overlap across dates and any gaps and stop if I cannot support the result. I will keep raw logs, chat content, credentials, private keys and report files local.
 
-1. Run python3 -m leaderboard --list-sources. Check for personal Codex (including compressed archives), Claude Code, Antigravity, Kimi Code, Gemini CLI and OpenCode records. For separate personal coding exports I supply, use --cursor FILE.csv or --usage DeepSeek=FILE.jsonl. Confirm there is no double counting. Never scan unapproved or shared accounts.
+1. Run python3 -m leaderboard --list-sources. Separately confirm ownership of local Cursor activity, Claude summaries and Codex histories, which can exist even if this list is empty. Check for personal Codex (including compressed archives), Claude Code, Antigravity, Kimi Code, Gemini CLI and OpenCode records. For separate personal coding exports I supply, use --cursor FILE.csv or --usage DeepSeek=FILE.jsonl. Confirm there is no double counting. Never scan unapproved or shared accounts.
 2. Start with Activity. If all automatic sources and histories are mine, run python3 -m leaderboard --scan --year ${year} --auto --include-activity --out my-${year}.json --card my-${year}.html. Only with my explicit consent and a compatible, already signed-in personal Codex CLI, add --codex-cloud to that command. For mixed histories use only approved source flags instead of --auto --include-activity and explain the narrower coverage. Add only my chosen --card-name NAME, --avatar FILE, --x HANDLE or --tiktok HANDLE. Use literal arguments and fresh output paths. Use a local still JPEG, PNG or WebP. Use Python 3.14 or zstandard for compressed Codex files and Pillow for photos.
 3. Check coverage month by month, including early gaps. Keep every day with recorded personal activity lit, even if no token count survived. The CLI checks dated Cursor conversations, Claude activity records and Codex history. A mint square counts toward active days and streaks only. Review the private monthly coverage table for partial Cursor and Claude input/output and optional Codex account days without local counts. The CLI fills each tool's missing dates once. Use the resulting totals directly, never the difference on overlapping days. Show dated tokens separately from any undated cache. Keep source comparisons private. Never guess a count, use file modification times as evidence or hand-edit the report. For unsupported evidence, explain the gap and ask about a supported personal export.
 4. If there is only a private coverage report, explain the gaps and stop. Otherwise run python3 -m leaderboard --rank my-${year}.json. This compares locally. Show the private Activity card, rank, tokens, cutoff, measured days, activity-only days, sources, gaps, recovered counts by source, model mix, monthly use and peak day. If a step fails, say which one. Do not guess.
 5. Ask me to choose before publishing. Recommend the named Activity card at https://rook.build/wrapped/ and explain that anyone can download daily counts including recovered tokens, additional activity dates, tool and model totals and infer streaks and peaks. Offer named rank only, anonymous rank or staying private. No answer means private.
-6. Preview the selected public option with python3 -m leaderboard --publish my-${year}.json --name NAME plus only approved profile flags. For Activity add --share-details my-${year}.html. For anonymous use --anonymous instead of --name with no profile or details. Show the exact public preview, including exposure of dates, photo and handles. Republishing removes omitted fields. Wait for explicit approval before repeating that same command with --confirm. Never upload either report file. Preserve my CLI identity locally for changes or withdrawal.`;
+6. Use the latest CLI for publishing. Preview the selected public option with python3 -m leaderboard --publish my-${year}.json --name NAME plus only approved profile flags. For Activity add --share-details my-${year}.html. For anonymous use --anonymous instead of --name with no profile or details. Show the exact public preview, including exposure of dates, photo and handles. Republishing removes omitted fields. Wait for explicit approval before repeating that same command with --confirm. Never upload either report file. Preserve my CLI identity locally for changes or withdrawal.
+7. After a successful confirmed publish, give me the CLI's personal public link exactly as printed. Explain that I can choose Remember my rank on that browser to see changes on future visits. The link never grants editing rights.`;
 let saving = false;
-const mine = () => rows.find(row => row.mine);
+const mine = () => ownerRow || rows.find(row => row.mine);
 
 function element(tag, text, className) {
   const el = document.createElement(tag);
@@ -138,15 +143,285 @@ function activityCells(row, identity) {
   return [chart, days, streak];
 }
 
-function draw() {
-  $("manage").hidden = !mine();
-  $("empty").hidden = !!rows.length;
-  $("results").hidden = !rows.length;
+// A remembered public score is a shortcut, never a publishing identity.
+const cloud = publicBoard && window.WrappedCloud;
+const finder = !!cloud?.find && !!cloud?.lookup;
+const pinKey = "wrapped:rank:v1:" + year;
+const validRef = id => typeof id === "string" && /^[a-f0-9]{32}$/.test(id);
+let selected, ownerRow, remembered, lastRank, baseline, rankDelta = 0;
+let filtering = false, paging = false, ready = false, pageRetry = false;
+let timer, request, options = [], position = -1;
+const query = $("query");
+const matches = $("matches");
+
+function updateFinder() {
+  if (!finder) return;
+  const busy = !!(filtering || selected);
+  $("clear").hidden = !busy;
+  $("board-size").hidden = busy || !!remembered;
+  $("saved").hidden = busy || !remembered;
+  $("picked").hidden = !selected;
+  $("more").hidden = busy || !ready || !cloud.hasMore(year);
+  $("more").disabled = paging;
+  $("more").textContent = paging ? "Loading…" : pageRetry ? "Retry loading more" : "Load more";
+  if (selected) {
+    $("pin").textContent = cloud.id(selected) === remembered
+      ? "Forget on this browser" : remembered ? "Replace saved rank" : "Remember my rank";
+  }
+  const shortcut = $("saved");
+  shortcut.textContent = "My rank" + (lastRank ? " #" + fmt(lastRank) : "");
+  shortcut.title = "Show the entry saved on this browser";
+  if (rankDelta) {
+    const delta = element("span", (rankDelta > 0 ? "↑ " : "↓ ") + fmt(Math.abs(rankDelta)),
+      rankDelta > 0 ? "up" : "down");
+    delta.setAttribute("aria-label", (rankDelta > 0 ? "Up " : "Down ") + fmt(Math.abs(rankDelta)) + " since your last visit");
+    shortcut.title = delta.getAttribute("aria-label");
+    shortcut.append(delta);
+  }
+}
+
+function writePin(id, rank) {
+  try {
+    if (id) localStorage.setItem(pinKey, JSON.stringify({ id, rank }));
+    else localStorage.removeItem(pinKey);
+    return true;
+  } catch { return false; }
+}
+
+function forget() {
+  remembered = lastRank = baseline = null;
+  rankDelta = 0;
+  return writePin(null);
+}
+
+function cancelSearch() {
+  clearTimeout(timer);
+  request?.abort();
+  request = null;
+  options = [];
+  position = -1;
+  matches.hidden = true;
+  matches.replaceChildren();
+  query.setAttribute("aria-expanded", "false");
+  query.removeAttribute("aria-activedescendant");
+  message("message");
+}
+
+function clearLink() {
+  const url = new URL(location.href);
+  if (url.searchParams.has("id")) {
+    url.searchParams.delete("id");
+    history.replaceState(history.state, "", url);
+  }
+}
+
+function returnToBoard() {
+  cancelSearch();
+  selected = null;
+  filtering = false;
+  query.value = "";
+  clearLink();
+  draw();
+}
+
+function beginSearch() {
+  cancelSearch();
+  selected = null;
+  filtering = true;
+  $("results").hidden = $("empty").hidden = $("manage").hidden = true;
+  updateFinder();
+  request = new AbortController();
+  return request.signal;
+}
+
+// Keep this visit's comparison point even if an in-tab lookup gets a newer rank.
+function recordRank(id, rank) {
+  if (remembered !== id) return;
+  lastRank = rank;
+  rankDelta = baseline ? baseline - rank : 0;
+  try {
+    if (JSON.parse(localStorage.getItem(pinKey))?.id === id) writePin(id, rank);
+  } catch { /* A shortcut in another tab may already have changed. */ }
+}
+
+async function selectEntry(id, name = "") {
+  const signal = beginSearch();
+  query.value = name;
+  query.blur();
+  message("message", "Finding rank…");
+  try {
+    const row = await cloud.lookup(year, id, signal);
+    if (signal.aborted) return;
+    if (!row) {
+      if (remembered === id) forget();
+      updateFinder();
+      message("message", "This entry is no longer on the public board.");
+      return;
+    }
+    recordRank(id, row.rank);
+    selected = row;
+    filtering = false;
+    query.value = row.name;
+    message("message");
+    draw();
+  } catch {
+    if (!signal.aborted) message("message", "Couldn’t load this rank. Clear the search and try again.");
+  }
+}
+
+function highlight(index) {
+  position = index;
+  Array.from(matches.children).forEach((node, i) => node.setAttribute("aria-selected", String(index === i)));
+  if (index >= 0) query.setAttribute("aria-activedescendant", "match-" + index);
+}
+
+function search() {
+  clearLink();
+  const term = query.value.trim();
+  if (!term) return returnToBoard();
+  const signal = beginSearch();
+  if (term === "@") return message("message", "Enter an X or TikTok handle after @.");
+  message("message", "Searching…");
+  timer = setTimeout(async () => {
+    try {
+      const found = await cloud.find(year, term, signal);
+      if (signal.aborted) return;
+      options = found;
+      if (!found.length) return message("message", "No public match. Try a name or @handle.");
+      message("message");
+      found.forEach((item, i) => {
+        const opt = element("div");
+        opt.id = "match-" + i;
+        opt.setAttribute("role", "option");
+        opt.append(emblem(item.name), element("span", item.name));
+        const handles = [item.x, item.tiktok].filter(Boolean);
+        if (handles.length) opt.append(element("small", [...new Set(handles)].map(h => "@" + h).join(" · ")));
+        opt.onclick = () => selectEntry(item.id, item.name);
+        matches.append(opt);
+      });
+      matches.hidden = false;
+      query.setAttribute("aria-expanded", "true");
+      highlight(0);
+    } catch {
+      if (!signal.aborted) message("message", "Search unavailable. Try again in a moment.");
+    }
+  }, 300);
+}
+
+async function loadMore() {
+  if (!ready || filtering || selected || paging || !cloud.hasMore(year)) return;
+  const active = rows;
+  paging = true;
+  updateFinder();
+  try {
+    const next = await cloud.more(year);
+    if (rows !== active) return;
+    const start = rows.length;
+    rows.push(...next);
+    pageRetry = false;
+    if (!filtering && !selected) draw(start);
+  } catch {
+    if (rows === active) pageRetry = true;
+  } finally {
+    paging = false;
+    updateFinder();
+  }
+}
+
+function setupFinder() {
+  $("finder").hidden = false;
+  $("back").onclick = returnToBoard;
+  query.onfocus = () => { query.placeholder = "Name or @handle"; };
+  query.onblur = () => { query.placeholder = "Search builders"; };
+  $("clear").onclick = () => {
+    returnToBoard();
+    query.focus({preventScroll:true});
+  };
+  query.oninput = e => { if (!e.isComposing) search(); };
+  query.oncompositionend = search;
+  query.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === "Escape") return returnToBoard();
+    if (!options.length) return;
+    if (e.key === "Enter") {
+      const item = options[position];
+      selectEntry(item.id, item.name);
+    }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      highlight((position + options.length + (e.key === "ArrowUp" ? -1 : 1)) % options.length);
+      matches.children[position].scrollIntoView({block: "nearest"});
+    }
+  };
+  $("more").onclick = loadMore;
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting) && !pageRetry) loadMore();
+    }, {rootMargin:"0px 0px 300px"}).observe($("more"));
+  }
+  $("pin").onclick = () => {
+    if (!selected) return;
+    const id = cloud.id(selected);
+    if (!validRef(id)) return;
+    const removing = id === remembered;
+    if (removing ? !forget() : !writePin(id, selected.rank)) {
+      return message("message", "Allow storage on this browser to change your saved rank.");
+    }
+    if (!removing) {
+      remembered = id;
+      lastRank = baseline = selected.rank;
+      rankDelta = 0;
+    }
+    returnToBoard();
+    if (!removing) $("saved").focus({preventScroll:true});
+  };
+  $("saved").onclick = () => selectEntry(remembered);
+  try {
+    const saved = JSON.parse(localStorage.getItem(pinKey));
+    if (validRef(saved?.id)) {
+      remembered = saved.id;
+      if (Number.isSafeInteger(saved.rank) && saved.rank > 0) baseline = saved.rank;
+    }
+  } catch { /* Private browsing can disable storage. */ }
+  updateFinder();
+  const id = params.get("id");
+  if (validRef(id)) selectEntry(id);
+}
+
+async function refreshShortcut() {
+  const id = remembered;
+  if (!id) return;
+  try {
+    const row = await cloud.lookup(year, id);
+    if (remembered !== id) return;
+    if (JSON.parse(localStorage.getItem(pinKey))?.id !== id || lastRank) return;
+    if (row) recordRank(id, row.rank);
+    else forget();
+  } catch { /* Keep the shortcut, but never display a stale number as current. */ }
+  updateFinder();
+}
+
+function updateBoardSize() {
+  cloud.total(year).then(n => {
+    const prefix = year === currentYear ? "" : year + " · ";
+    $("board-size").textContent = prefix + fmt(n) + (n === 1 ? " builder" : " builders");
+  }).catch(() => { /* Counts are optional. */ });
+}
+
+function draw(start = 0) {
+  updateFinder();
+  if (filtering) return;
+  const visible = selected ? [selected] : rows;
+  $("manage").hidden = !!selected || !mine();
+  $("empty").hidden = !!visible.length || !ready;
+  $("results").hidden = !visible.length;
   const tbody = $("results").tBodies[0];
-  tbody.replaceChildren();
+  if (!start) tbody.replaceChildren();
   const batch = document.createDocumentFragment();
-  for (const [index, row] of rows.entries()) {
+  for (let index = start; index < visible.length; index++) {
+    const row = visible[index];
     const tr = element("tr");
+    tr.classList.toggle("selected", !!selected);
     tr.classList.toggle("mine", row.mine);
     tr.classList.toggle("winner", row.rank === 1);
     const builder = element("div", null, "builder");
@@ -208,6 +483,7 @@ async function identifyOwner(active) {
   try {
     const own = await window.WrappedCloud.identify(year, active);
     if (rows !== active || !own) return;
+    ownerRow = own;
     own.mine = true;
     draw();
   } catch {
@@ -219,11 +495,13 @@ async function identifyOwner(active) {
 
 async function loadBoard() {
   $("feedback").hidden = true;
+  ownerRow = null;
+  pageRetry = ready = false;
   const cached = publicBoard && window.WrappedCloud?.cached?.(year);
   rows = cached || [];
   if (cached) {
     draw();
-  } else {
+  } else if (!filtering && !selected) {
     $("results").tBodies[0].replaceChildren();
     $("results").hidden = false;
     $("empty").hidden = $("manage").hidden = true;
@@ -231,14 +509,20 @@ async function loadBoard() {
   $("results").setAttribute("aria-busy", "true");
   try {
     refreshing = board();
-    rows = await refreshing;
+    rows = [...await refreshing];
+    ready = true;
     if (!cached || JSON.stringify(rows) !== JSON.stringify(cached)) {
-      if ($("share").open) $("share").close();
+      if (!selected && $("share").open) $("share").close();
       draw();
+    }
+    if (finder) {
+      updateFinder();
+      updateBoardSize();
+      if (!lastRank) refreshShortcut();
     }
     identifyOwner(rows);
   } catch (error) {
-    if (!cached) $("results").hidden = true;
+    if (!cached && !selected) $("results").hidden = true;
     $("failure").textContent = publicBoard
       ? (cached ? "Showing saved results. " : "") + error.message
       : "Couldn’t load the local board.";
@@ -263,7 +547,11 @@ $("remove").onclick = async () => {
   saving = true;
   $("entry").inert = true;
   try {
-    rows = await board("DELETE", { year });
+    const oldId = cloud?.id?.(mine());
+    rows = [...await board("DELETE", { year })];
+    if (oldId && oldId === remembered) forget();
+    ownerRow = null;
+    if (finder) updateBoardSize();
     refreshing = Promise.resolve(rows);
     draw();
     $("entry").close();
@@ -340,6 +628,7 @@ function currentFile() {
 async function publicDetails(row, index) {
   if (row.anonymous) return null;
   if (!publicBoard || !window.WrappedCloud?.details) return null;
+  if (cloud.id?.(row)) return cloud.details(row);
   // A cached row lacks a document reference. Use its position only if the
   // refreshed list still matches. A changed list dismisses the old dialog.
   const live = (await refreshing)[index];
@@ -355,6 +644,8 @@ async function showShare(row, index) {
   const canvas = $("card-canvas");
   const { name, anonymous, rank, through, tokens } = row;
   const score = { year, name, anonymous, rank, through, tokens };
+  const linkId = cloud?.id?.(row);
+  if (!anonymous && validRef(linkId)) score.publicId = linkId;
   if (!anonymous) Object.assign(score, { avatar: row.avatar, x: row.x, tiktok: row.tiktok });
   $("card-title").textContent = "#" + rank + " · " + name;
   $("card-nav").hidden = true;
@@ -457,6 +748,8 @@ function composeURL(platform, score) {
   const caption = name + " · #" + score.rank + " on the " + score.year +
     " AI Coding Leaderboard. " + fmt(score.tokens) + " tokens through " + score.through + ".";
   const page = new URL(WrappedCard.board);
+  if (score.year !== currentYear || score.publicId) page.searchParams.set("year", score.year);
+  if (score.publicId) page.searchParams.set("id", score.publicId);
   page.searchParams.set("utm_source",platform);
   page.searchParams.set("utm_medium","social");
   page.searchParams.set("utm_campaign","wrapped");
@@ -522,6 +815,7 @@ for (const name of ["x","tiktok","more","bluesky","threads","linkedin"]) {
 $("retry").onclick = loadBoard;
 function reveal(open) {
   $("prompt").hidden = !open;
+  if (!open && $("copy-prompt").textContent === "Copy selected text") $("copy-prompt").textContent = cta;
   $("review").setAttribute("aria-expanded", String(open));
   $("review").textContent = open ? "Hide prompt" : "View prompt";
 }
@@ -554,4 +848,5 @@ $("readme").href = $("repo").href + "#readme";
 $("seal").innerHTML = engraving();
 $("results").setAttribute("aria-label", year + " AI coding rankings");
 $("prompt").textContent = aiPrompt();
+if (finder) setupFinder();
 loadBoard();

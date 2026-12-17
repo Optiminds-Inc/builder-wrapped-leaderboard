@@ -32,12 +32,23 @@ class RemoteTest(unittest.TestCase):
         key = hashlib.sha256(("wrapped|2024|" + self.report["participant"]).encode()).hexdigest()
         self.assertEqual(self.owner["fields"]["profile"]["stringValue"], key)
         self.assertRegex(self.alias, "^Anon-[0-9A-F]{8}$")
+        self.assertEqual(self.score["fields"]["nameKey"]["stringValue"], self.alias.lower())
         call = Mock(side_effect=[self.owner, self.score, {}, self.score])
         result = remote.sync(call, "alice", 2024, self.report, None)
         self.assertEqual(result["name"], self.alias)
         writes = call.call_args_list[2].args[2]["writes"]
         self.assertEqual(len(writes), 1)
         self.assertEqual(writes[0]["currentDocument"], {"updateTime": self.score["updateTime"]})
+
+    def test_legacy_score_gets_derived_keys_without_changing_the_public_url(self):
+        legacy = dict(self.score, fields=dict(self.score["fields"]))
+        del legacy["fields"]["nameKey"]
+        call = Mock(side_effect=[self.owner, legacy, {}, self.score])
+        result = remote.sync(call, "alice", 2024, self.report, None)
+        self.assertEqual(result["url"], "https://rook.build/wrapped/?year=2024&id=" +
+                         self.score["name"].rsplit("/", 1)[1])
+        self.assertEqual(call.call_args_list[2].args[2]["writes"][0]["update"]["fields"],
+                         self.score["fields"])
 
     def test_cross_owner_and_different_profile_rejected_before_writes(self):
         wrong = dict(self.owner, name=self.base + "owners/bob")

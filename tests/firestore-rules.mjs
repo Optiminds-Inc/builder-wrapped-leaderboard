@@ -39,7 +39,7 @@ const bp = "d".repeat(64);
 const day = "2024-05-12T00:00:00Z";
 const s = stringValue => ({ stringValue });
 const score = (name, anonymous = false) => ({
-  name: s(name), anonymous: { booleanValue: anonymous },
+  name: s(name), nameKey: s(name.toLowerCase()), anonymous: { booleanValue: anonymous },
   tokens: { integerValue: "10000" }, through: { timestampValue: day }
 });
 // Synthetic JPEG marker bytes only. Rules validate the transport encoding.
@@ -96,12 +96,16 @@ try {
     await check("missing document " + i, a, first.filter((_, j) => i !== j));
   }
   for (const extra of [
+    { nameKey: s("other") }, { nameKey: s("Rook") }, { nameKey: { nullValue: null } },
     { owner: s(a) }, { tokens: { integerValue: "0" } }, { tokens: { doubleValue: 4.5 } },
     { tokens: { integerValue: "9007199254740992" } }, { through: { timestampValue: "2023-05-01T00:00:00Z" } },
     { through: { timestampValue: "2024-01-01T12:00:00Z" } }, { anonymous: { booleanValue: true } }
   ]) {
     await check("invalid score fields", a, create(a, aid, ap, "Rook", extra));
   }
+  const missingKey = create(a, aid, ap, "Rook");
+  delete missingKey[0].update.fields.nameKey;
+  await check("missing public name key", a, missingKey);
   for (const invalid of ["Anon-12345678", "anon-lower", " leading", "trailing ", "Rook@", "a".repeat(33)]) {
     await check("invalid name", a, create(a, aid, ap, invalid));
   }
@@ -110,7 +114,7 @@ try {
   await check("read own owner", a, "owners/" + a, 200);
   await check("public score", null, "scores/" + aid, 200);
   const result = await check("public leaderboard", null, "scores", 200);
-  assert.deepEqual(Object.keys(result.documents[0].fields).sort(), ["anonymous", "name", "through", "tokens"]);
+  assert.deepEqual(result.documents[0].fields, score("Rook"));
   const updateProfile = fields => [put("scores/" + aid, { ...score("Rook"), ...fields })];
   const breakdown = {days: {"2024-05-01": 6000, "2024-05-12": 4000}, tools: [["Codex",10000]], models:[["GPT-5.2",7500],["Other",2500]]};
   const details = s(JSON.stringify(breakdown));
@@ -132,7 +136,17 @@ try {
       JSON.stringify({...breakdown,tools:[["<script>",10000]]})]){
     await check("invalid aggregate data", a, updateProfile({details:s(invalid)}));
   }
-  const profile = { details, activity, x: s("a_1"), tiktok: s("example.name"), avatar: s(avatar(2)) };
+  const profile = { details, activity, x: s("A_1"), xKey: s("a_1"),
+    tiktok: s("Example.Name"), tiktokKey: s("example.name"), avatar: s(avatar(2)) };
+  for (const key of ["x", "tiktok"]) {
+    const field = key + "Key";
+    await check("missing " + field, a, updateProfile({ [key]: profile[key] }));
+    await check("orphaned " + field, a, updateProfile({ [field]: profile[field] }));
+    await check("spoofed " + field, a, updateProfile({ ...profile, [field]: s("other") }));
+    await check("mixed case " + field, a, updateProfile({ ...profile, [field]: profile[key] }));
+    await check("valid isolated " + field, a,
+      updateProfile({ [key]: profile[key], [field]: profile[field] }), 200);
+  }
   for (const extra of [
     { x: s("") }, { x: s("@rook") }, { x: s("a".repeat(16)) }, { x: s("x\n") }, { x: { integerValue: "33" } },
     { tiktok: s("a") }, { tiktok: s("x".repeat(25)) }, { tiktok: s("a..b") }, { tiktok: s(".abc") },
@@ -141,14 +155,21 @@ try {
     { avatar: s(avatar(12284)) }, { avatar: s("/9j/AAAA") }, { avatar: s("/9j//9k") },
     { avatar: s("/9j/A/9k=") }, { avatar: s("/9j/<p>!/9k=") }, { avatar: { integerValue: "3" } },
     { ...profile, email: s("user@example.org") }
-  ]) await check("invalid profile", a, updateProfile(extra));
+  ]) {
+    // Include the matching index where possible so malformed handles exercise
+    // the handle format check, not just the missing-key check above.
+    for (const field of ["x", "tiktok"]) {
+      if (field in extra) extra[field + "Key"] = s(extra[field].stringValue?.toLowerCase() ?? "");
+    }
+    await check("invalid profile", a, updateProfile(extra));
+  }
   for (const bytes of [12281,12282,12283]) {
     await check("base64 boundary and padding", a, updateProfile({avatar: s(avatar(bytes))}), 200);
   }
   await check("add named profile", a, updateProfile(profile), 200);
   assert.deepEqual((await check("public profile", null, "scores/" + aid, 200)).fields,
     { ...score("Rook"), ...profile });
-  await check("another user cannot change profile", b, updateProfile({x: s("new")}));
+  await check("another user cannot change profile", b, updateProfile({x: s("new"), xKey: s("new")}));
   await check("clear optional fields", a, updateProfile({}), 200);
   for (const path of ["owners", "owners/" + a, "profiles/" + ap, "names/rook", "profiles", "names"]) {
     await check("private read by another participant", b, path);
@@ -190,6 +211,47 @@ try {
     const { integration } = await import("../firebase/check-standings.mjs");
     await integration(port, project);
   }
+  // Run the actual REST reader with unprivileged requests against a fresh emulator year.
+  const id = i => i.toString(16).padStart(32, "0");
+  const writes = Array.from({ length: 103 }, (_, i) => {
+    const fields = score("Builder " + i);
+    fields.through = { timestampValue: day.replace("2024", "2022") };
+    fields.tokens.integerValue = String(1000 - (i === 50 ? 49 : i));
+    if (i === 102) Object.assign(fields, { x: s("Zee"), xKey: s("zee"), tiktok: s("Zi.X"), tiktokKey: s("zi.x") });
+    return { update: { name: docs + "/wrappedYears/2022/scores/" + id(i), fields } };
+  });
+  const seed = await fetch(endpoint + ":commit", {
+    method:"POST", headers: { Authorization: "Bearer owner", "Content-Type":"application/json" },
+    body: JSON.stringify({ writes })
+  });
+  assert.equal(seed.status, 200);
+  const { publicBoard } = await import("../firebase/public.js");
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (url, init) => {
+      assert.ok(url.startsWith("https://firestore.googleapis.com/v1/" + docs + "/wrappedYears/2022"));
+      return realFetch("http://" + host + ":" + port + new URL(url).pathname + new URL(url).search, init);
+    };
+    const reader = publicBoard({projectId:project}, 2022, null);
+    const firstPage = await reader.board(2022);
+    assert.equal(firstPage.length, 50);
+    assert.equal(await reader.total(2022), 103);
+    assert.equal(firstPage[49].rank, 50);
+    const secondPage = await reader.more(2022);
+    assert.equal(secondPage[0].rank, 50);
+    assert.equal(secondPage[1].rank, 52);
+    const last = await reader.more(2022);
+    assert.equal(last.length, 3);
+    assert.equal(new Set([...firstPage,...secondPage,...last].map(reader.id)).size, 103);
+    assert.equal(reader.hasMore(2022), false);
+    for (const q of ["bUIlder 102","@zee","@Zi."]) {
+      const results = await reader.find(2022, q);
+      assert.equal(results[0].id, id(102));
+    }
+    assert.equal((await reader.lookup(2022, id(102))).rank, 103);
+    assert.equal((await reader.lookup(2022, reader.id(secondPage[0]))).rank, 50);
+    console.log("Public queries passed across three pages with a boundary tie, name and handle lookup, and global ranks.");
+  } finally { globalThis.fetch = realFetch; }
   console.log(checks + " Firestore emulator checks passed.");
 } catch (err) {
   console.error(logs);

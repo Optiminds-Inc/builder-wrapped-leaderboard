@@ -181,10 +181,10 @@ class ShareDetails(unittest.TestCase):
             return next(doc["fields"] for path, doc in state.items() if "/scores/" in path)
 
         self.request.side_effect = fake
-        minimal = {"name", "tokens", "through", "anonymous"}
+        minimal = {"name", "nameKey", "tokens", "through", "anonymous"}
         with patch.object(publish, "session", return_value=("tester", "mock")):
             self.invoke(*self.cmd, *self.share, "--x", "opted_in", "--confirm")
-            self.assertEqual(set(score()), minimal | {"x", "details", "activity"})
+            self.assertEqual(set(score()), minimal | {"x", "xKey", "details", "activity"})
             self.assertEqual(score()["activity"]["stringValue"], "0" * 59 + "5" + "0" * 9 + "5")
             payload = score()["details"]["stringValue"]
             self.assertTrue(payload.startswith('{"days":{"2024-02-29":95,"2024-03-10":55},"tools":'))

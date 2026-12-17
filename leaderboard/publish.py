@@ -13,14 +13,13 @@ from urllib.parse import quote, urlencode
 
 from .personal import FORMAT, today, validate
 from .profile import profile_fields
-from .remote import DOCUMENTS, sync, valid_name
+from .remote import DOCUMENTS, URL, sync, valid_name
 from .shared import read_card
 
 SITE = "rook.build"
 AUTH = "identitytoolkit.googleapis.com"
 REFRESH = "securetoken.googleapis.com"
 DB = "firestore.googleapis.com"
-URL = "https://rook.build/wrapped/"
 
 
 def request(host, path, method="GET", data=None, bearer=None):
@@ -177,6 +176,8 @@ def run(args, home):
         else:
             print("No daily, tool or model breakdown will be shared.")
         print("Publishing replaces the previous profile and usage details. Omitted fields will be removed.")
+        if args.anonymous:
+            print("Switching to a random alias keeps the same public link. Earlier names may still be linkable.")
         print("A private yearly profile hash prevents duplicate entries. Keep your CLI identity to edit or leave.")
     else:
         year, report = args.withdraw, None
@@ -197,4 +198,5 @@ def run(args, home):
     if result is None:
         print(f"No public CLI entry remains for {year}.")
     else:
-        print(f"Published {result['name']} · {result['tokens']:,} tokens · {URL}")
+        print(f"Published {result['name']} · {result['tokens']:,} tokens")
+        print(f"Your public ranking · {result['url']}")

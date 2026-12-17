@@ -9,6 +9,7 @@ from .profile import validate_profile
 from .shared import activity_strip, encode_details
 
 DOCUMENTS = "projects/rook-build-home/databases/(default)/documents"
+URL = "https://rook.build/wrapped/"
 
 
 def valid_name(name):
@@ -84,8 +85,11 @@ def _sync(call, uid, year, report, name, extras):
     if name is None:
         name = "Anon-" + secrets.token_hex(4).upper()
     new_key = name.lower()
+    # Always derive search fields from the current public values, never from a
+    # prior profile. The full replacement also removes any withdrawn handles.
+    handles = {key + "Key": extras[key].lower() for key in ("x", "tiktok") if key in extras}
     score = {
-        **_strings(name=name, **extras),
+        **_strings(name=name, nameKey=new_key, **extras, **handles),
         "anonymous": {"booleanValue": anonymous},
         "tokens": {"integerValue": str(report["tokens"])},
         "through": {"timestampValue": report["through"] + "T00:00:00Z"},
@@ -102,7 +106,8 @@ def _sync(call, uid, year, report, name, extras):
     saved = call("GET", score_path)
     if not saved or saved["name"] != DOCUMENTS + score_path or saved["fields"] != score:
         raise ValueError("Could not confirm the saved score. Check the board before trying again.")
-    return {"name": name, "tokens": report["tokens"], "through": report["through"]}
+    return {"name": name, "tokens": report["tokens"], "through": report["through"],
+            "url": f"{URL}?year={year}&id={score_id}"}
 
 
 def sync(call, uid, year, report, name, *, profile=None, details=None):

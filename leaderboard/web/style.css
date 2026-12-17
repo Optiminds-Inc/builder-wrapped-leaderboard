@@ -206,3 +206,58 @@ td time { font-size: 11px; display: block; color: var(--sub); letter-spacing: .0
   td:nth-last-child(2) { font-size: 12px }
   .export { width: 42px }
 }
+
+/* The public finder shares the width and rules of the standings table. */
+html[data-hosted] #standings { padding-top: 0 }
+#finder {
+  display: flex; align-items: center; gap: 12px; height: 64px;
+  border-bottom: 1px solid #252722; margin-bottom: 21px;
+}
+#finder:focus-within { border-color: #74895a }
+#finder label { display: flex; align-items: center; height: 44px; cursor: text }
+#finder svg { width: 18px; color: #bdc0b3 }
+#finder:focus-within svg, #pin, #saved { color: #d2fa91 }
+#query {
+  flex: 1; min-width: 0; font: inherit; font-size: 16px; height: 44px; outline: none;
+  padding: 0; border: 0; background: none; letter-spacing: -.18px;
+}
+#query::placeholder { color: var(--sub); opacity: 1 }
+#board-size { color: var(--sub); font: 12px var(--mono) }
+#saved, #picked button, #more, #clear { font-size: 14px; min-height: 44px }
+#saved, #pin { font-weight: 550 }
+#saved { display: flex; align-items: center; gap: 7px; white-space: nowrap }
+#saved span { font: 12px var(--mono) }
+#saved .down { color: #f4b8a0 }
+#clear { width: 40px; font-size: 23px; color: var(--sub) }
+#matches { margin: -12px 0 16px; padding: 0 }
+#matches [role=option] {
+  display: flex; width: 100%; gap: 12px; padding: 10px 5px; min-height: 48px;
+  align-items: center; border-bottom: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere;
+}
+#matches svg { width: 27px; height: 27px; flex-shrink: 0 }
+#matches [aria-selected=true], #matches [role=option]:hover { color: #d2fa91; background: #181a15 }
+#matches small { color: var(--sub); font: 12px var(--mono); margin-left: auto; text-align: right }
+#message { color: var(--sub); padding: 0 0 16px; line-height: 1.45; font-size: 14px }
+#picked { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 12px }
+#more, #back { color: var(--sub) }
+#more { display: block; padding: 0 20px; margin: 14px auto }
+:is(#back, #pin, #more, #saved):hover { text-decoration: underline; text-underline-offset: 4px }
+#results tbody tr.selected td:first-child { color: #d2fa91; font-weight: 650 }
+#results tbody tr.selected { background: #161914 }
+#results tbody tr.selected td { border-bottom: 1px solid #353b2b }
+@media(max-width: 760px) {
+  #finder { height: 57px; gap: 9px; margin-bottom: 18px }
+  #board-size { font-size: 11px }
+  #saved, #picked button { font-size: 13px }
+  #finder svg { width: 17px }
+  #query::placeholder { font-size: 14px }
+  #matches small { font-size: 11px }
+  #results tr.selected td:first-child { padding-left: 4px; font-size: 11px }
+}
+@media(max-width: 380px) {
+  #board-size, #saved span { font-size: 10px }
+  #query::placeholder { font-size: 13px }
+  #matches [role=option] { font-size: 14px; gap: 8px }
+  #finder { gap: 7px }
+  #saved { gap: 4px; font-size: 12px }
+}

@@ -34,6 +34,21 @@
     </section>
     <pre id="prompt" hidden></pre>
     <section aria-labelledby="leader" id="standings">
+      <div id="finder" hidden>
+        <label for="query" aria-label="Find a builder">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="10.5" cy="10.5" r="7.8"/><path d="M16.2 16.2 22 22"/>
+          </svg>
+        </label>
+        <input id="query" type="text" role="combobox" aria-expanded="false" aria-controls="matches"
+          aria-autocomplete="list" aria-label="Search public names or @handles" placeholder="Search builders"
+          autocomplete="off" spellcheck="false" autocapitalize="none" enterkeyhint="search" maxlength="33">
+        <button type="button" id="clear" hidden aria-label="Clear search">×</button>
+        <span id="board-size"></span>
+        <button type="button" id="saved" hidden></button>
+      </div>
+      <div id="matches" role="listbox" aria-label="Matching builders" hidden></div>
+      <div id="message" role="status" hidden></div>
       <button type="button" class="link" id="manage" hidden>Remove my entry</button>
       <div role="status" id="feedback" hidden><span id="failure"></span> <button class="link" id="retry">Try again</button></div>
       <div id="empty" hidden>No entries for this year yet.</div>
@@ -41,6 +56,11 @@
         <thead><tr><th scope="col">Rank</th><th scope="col">Builder</th><th scope="col" class="activity">Activity</th><th scope="col" class="days">Active days</th><th scope="col" class="streak">Best streak</th><th scope="col">Tokens</th><th scope="col" class="export">Card</th></tr></thead>
         <tbody></tbody>
       </table>
+      <div id="picked" hidden>
+        <button id="back" type="button">All builders</button>
+        <button id="pin" type="button">Remember my rank</button>
+      </div>
+      <button id="more" type="button" hidden>Load more</button>
     </section>
   </main>
   <dialog id="share" aria-labelledby="card-title">
@@ -104,6 +124,8 @@
     <div class="dialog-head"><h2 id="help-title">How it works</h2><button class="close" aria-label="Close">×</button></div>
     <h3>Get your rank</h3>
     <p>Paste the prompt into your coding agent. It runs Builder Wrapped on your device and compares your scan with public scores. Your total stays local until you agree to share.</p>
+    <h3>Find your entry</h3>
+    <p>Search the start of a public name or use @ for X and TikTok handles. Select a result to see its overall rank. Remember my rank saves the year, public entry ID and last rank in this browser. The change compares your rank with your previous visit. You can forget it here at any time. Only your original publishing profile can update or remove the entry.</p>
     <h3>What counts</h3>
     <p>Personal coding tokens for the current UTC year. Count input, including cached input, and output once each. Skip estimates, missing usage, overlapping exports and team totals. Ties share a rank.</p>
     <p>Green shows measured tokens. Mint marks activity without a token count. Both count toward streaks. Dark squares mean no record was found. Scores are self-reported. <a id="readme" target="_blank" rel="noopener noreferrer">Supported tools and rules ↗</a></p>
